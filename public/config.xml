@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://github.com/oriondevelopment-bit/tv-playa"
+        version="0.1.0"
+        viewmodes="maximized">
+    <tizen:application id="NOICTVPLYA.TVPlaya" package="NOICTVPLYA" required_version="5.5"/>
+    <content src="index.html"/>
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <icon src="icon.png"/>
+    <name>TV Playa</name>
+    <description>Smart TV companion, parental guardian, and living-room assistant by NOIC Survival LLC.</description>
+    <author href="https://github.com/oriondevelopment-bit/tv-playa" email="atas@nooneiscoming.us">NOIC Survival LLC</author>
+    <license href="https://github.com/oriondevelopment-bit/tv-playa/blob/main/LICENSE">Apache License 2.0 with NOIC Survival LLC Mandatory Attribution Addendum</license>
+    <tizen:profile name="tv-samsung"/>
+    <tizen:setting screen-orientation="landscape"
+                   context-menu="disable"
+                   background-support="disable"
+                   encryption="disable"
+                   install-location="auto"
+                   hwkey-event="enable"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.info"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/network.get"/>
+    <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <access origin="*" subdomains="true"/>
+</widget>
