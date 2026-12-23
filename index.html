@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07090F" />
+    <meta
+      name="description"
+      content="TV Playa by NOIC Survival LLC — smart TV companion, parental guardian, and living-room assistant."
+    />
+    <title>TV Playa</title>
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <script>
+      (function loadSamsungWebApis() {
+        var ua = navigator.userAgent || "";
+        if (ua.indexOf("Tizen") === -1 && typeof window.tizen === "undefined") {
+          return;
+        }
+        var script = document.createElement("script");
+        script.src = "$WEBAPIS/webapis/webapis.js";
+        document.head.appendChild(script);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

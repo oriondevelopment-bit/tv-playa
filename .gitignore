@@ -79,3 +79,8 @@ local.properties
 *.log
 tmp/
 temp/
+
+# Test artifacts
+test-results/
+playwright-report/
+blob-report/

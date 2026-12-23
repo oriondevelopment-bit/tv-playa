@@ -1,0 +1,39 @@
+{
+  "name": "tv-playa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TV Playa — smart TV companion, parental guardian, and living-room assistant by NOIC Survival LLC.",
+  "license": "Apache-2.0",
+  "author": "NOIC Survival LLC",
+  "homepage": "https://github.com/oriondevelopment-bit/tv-playa",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify:browser": "node scripts/verify-browser.mjs",
+    "icon": "python3 scripts/make-icon.py"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^25.0.1",
+    "puppeteer-core": "^24.2.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}
