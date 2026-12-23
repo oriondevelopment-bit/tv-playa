@@ -92,7 +92,9 @@ export function SpatialRoot({
       if (!direction) return;
       event.preventDefault();
 
-      const trap = document.querySelector<HTMLElement>("[data-nav-trap='true']");
+      const trap =
+        document.querySelector<HTMLElement>("[data-nav-trap='menu']") ??
+        document.querySelector<HTMLElement>("[data-nav-trap='true']");
       const root = trap ?? document;
       const nodes = [...root.querySelectorAll<HTMLElement>("[data-focusable]:not([disabled])")].filter(
         (node) => !node.closest("[data-hud-sleep='true']"),

@@ -1,10 +1,24 @@
 # TV Playa Monetization & Autonomous Operations
 
-Locked-in commercial model for **TV Playa by NOIC Survival LLC**.
+Locked-in commercial model for **TV Playa by NOIC Survival LLC**, **Powered by Grok**. Super intelligence, not just AI — the public HUD is open-core; the money engine behind native Sponsored fill is not.
 
 TV Playa is free to install and useful on day one. Revenue is earned **inside TV Playa's own UI** and through licenses of the software itself. TV Playa does **not** overlay, replace, or intercept advertisements that belong to Netflix, Prime Video, Hulu, Apple TV, Angel Studios, broadcast / HDMI live TV, or any other third-party app.
 
 Every paid impression in the product is a first-party component labeled **Sponsored**.
+
+## Open-core commercial split
+
+| Ships in this public repo | Stays private (NOIC Survival LLC + Summit) |
+|---|---|
+| HUD client, brand adapters, companion shells | Cloud super-intelligence orchestration |
+| Native Sponsored slot UI + house-ad fallback | Demographic / location / taste profiling |
+| Affiliate router + Freemium / IAP client toggle | Ad-serving / bidding engine |
+| Four privacy-first hook interfaces (`src/services/summitContract.ts`) | Fraud / verification layer |
+| Consent & Nanny flags collected on-device | Streamer / OEM licensing APIs |
+
+The public client asks Summit for a **Placement Request** (slot, household ref, device class, consent, nanny safety flags). It reports **Signed Event Telemetry** (impression / click / dismiss) and an **Aggregated Taste Summary** (genre weights, no titles). Live Summit JSON replaces the local house-fill stub by matching `schema` versions. Quiet-hours and kids-profile flags travel with every request so Summit never fills unsafely.
+
+Official ownership remains **NOIC Survival LLC**. Grok AI / xAI (SpaceX AI in positioning copy only) is the intelligence co-brand on the assistant, not a rights holder of TV Playa.
 
 ## Core engine: Freemium + IAP
 
@@ -67,11 +81,12 @@ Defaults are **house ads** for:
 - *No One Is Coming* paperbacks (Vol. 1 Bug-In, Vol. 2 Bug-Out, the set) at [nooneiscoming.us](https://nooneiscoming.us)
 - The **No One Is Coming** Android app (whole book offline, SOS, First Aid, Radar)
 
-Slots are swappable, in this order of fill:
+Slots are swappable, in this order of fill (`fillNativeSlot` + Summit `PlacementResponse`):
 
-1. Direct sponsor creative (IO / insertion order)
-2. CTV / living-room ad network payload (when a partner is contracted)
-3. House ad fallback (always available, always on-brand)
+1. Direct sponsor creative (IO / insertion order) — `fill: "direct"`
+2. CTV / living-room ad network payload (when a partner is contracted) — `fill: "network"`
+3. House ad fallback (always available, always on-brand) — `fill: "house"` or a null response
+4. Empty (quiet hours / no-fill) — `fill: "empty"` hides the slot without a fake Sponsored frame
 
 Creative requirements:
 

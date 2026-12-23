@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { resolveSlot, type ResolvedAd } from "../core/ads";
+import type { GrokVoice } from "../core/grokVoice";
+import { GrokVoiceSelector, PoweredByGrok } from "./GrokVoiceSelector";
 import {
   FREE_ASSISTANT_TURNS,
   answerAssistant,
@@ -370,11 +372,19 @@ export function AssistantScreen({
   continueWatching,
   entitlement,
   used,
+  voice,
+  voiceMode,
+  onSelectVoice,
+  onPreviewVoice,
   onUse,
 }: {
   continueWatching: HydratedContinue[];
   entitlement: EntitlementState;
   used: number;
+  voice: GrokVoice;
+  voiceMode: boolean;
+  onSelectVoice: (voice: GrokVoice) => void;
+  onPreviewVoice: (voice: GrokVoice) => void;
   onUse: () => void;
 }) {
   const [text, setText] = useState("");
@@ -454,7 +464,10 @@ export function AssistantScreen({
       <div>
         <p className="kicker">Conversational companion</p>
         <h1>Admin assistant</h1>
+        <PoweredByGrok />
+        <p className="lede">Super intelligence, not just AI — {voice.name} ({voice.tag}) is on deck{voiceMode ? ", voice mode live" : ""}.</p>
         <p className="meta">Turns left: {remaining === "unlimited" ? "Unlimited (Pro)" : remaining}</p>
+        <GrokVoiceSelector voice={voice} onSelect={onSelectVoice} onPreview={onPreviewVoice} prefix="ask" />
         <div className="transcript">
           {turns.map((turn, index) => (
             <div key={`${turn.role}-${index}`} className={`bubble ${turn.role}`}>

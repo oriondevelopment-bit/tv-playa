@@ -1,8 +1,22 @@
 # TV Playa Architecture
 
-TV Playa is a multi-brand living-room OS companion by **NOIC Survival LLC**. The first shippable client is a **Samsung Tizen TV Web App**. Every later TV brand and every companion (phone, watch) plugs into the same core through a **platform adapter**.
+TV Playa is a multi-brand living-room OS companion by **NOIC Survival LLC**, **Powered by Grok**. Super intelligence, not just AI: the living-room HUD and assistant are public; the cloud brain is not. The first shippable client is a **Samsung Tizen TV Web App**. Every later TV brand and every companion (phone, watch) plugs into the same core through a **platform adapter**.
 
 This document is the locked-in architecture for that expansion. It is written so a new platform can be added without rewriting Home, ads, parental controls, or monetization.
+
+## Open-core split
+
+**Official owner of TV Playa is NOIC Survival LLC.** Grok (Grok AI / xAI; SpaceX AI in marketing lineage only) is the co-branded intelligence layer. Summit is the private ad/analytics partner. This public repo does not ship Summit's bidder, profiler, or fraud stack.
+
+| Public (this repo) | Private / proprietary (NOIC Survival LLC + Summit) |
+|---|---|
+| TV Playa gamer HUD client (10-foot UI, corner drop-downs, drawers) | Cloud super-intelligence orchestration |
+| Brand adapters: Samsung Tizen, Vizio, Sony/Google TV, LG webOS, Roku, Fire TV | Demographic / location / taste profiling |
+| Companion client shells (iPhone, Android, watches) | Ad-serving / bidding engine |
+| Native **Sponsored** slots + affiliate router + house-ad fallback | Fraud / verification layer |
+| Privacy-first hook interfaces in `src/services/summitContract.ts` | Streamer / OEM licensing APIs |
+
+The four public hooks — **Placement Request**, **Consent & Nanny-Mode Safety Flags**, **Signed Event Telemetry**, **Aggregated Taste Summary** — are TypeScript contracts plus a local house-fill stub. Live Summit JSON drops in by matching the `schema` field. No names, emails, DUID, or raw title strings leave the device through these hooks.
 
 ## Design principles
 
@@ -37,7 +51,8 @@ This document is the locked-in architecture for that expansion. It is written so
 ```
 src/core/           Domain logic shared by every future client
 src/platforms/      PlatformAdapter + app-launch deep links + Tizen/browser shims
-src/ui/             10-foot living-room UI (spatial nav, screens, ad slots)
+src/services/       Open-core Summit hook interfaces (public stubs)
+src/ui/             10-foot living-room HUD, drop-downs, spatial nav, ad slots
 public/config.xml   Samsung Tizen widget manifest (copied into dist/)
 public/icon.png     Launcher icon
 docs/               Architecture and monetization lock-in
@@ -74,7 +89,9 @@ All clients must honor this input map:
 
 Spatial navigation is rectangle-based (nearest neighbor in the requested direction) with optional row scopes and modal focus traps. It is designed for a 10-foot living room: large hit targets, high-contrast focus rings, and no pointer requirement.
 
-The Tizen client UI is a **gamer-style HUD**, not a dashboard: a full-bleed cinema stage in the center, with translucent corner clusters for nav, status, Continue Watching, and the assistant/Sponsored card. The HUD auto-fades after a few seconds of idle on the open stage; deeper modules (Discover, Health, Nanny, Assistant, Pro) open as glass drawers that collapse on Back.
+The Tizen client UI is a **gamer-style HUD**, not a dashboard: a full-bleed cinema stage in the center, translucent corner clusters, and cascading **corner drop-down menus** (D-pad + Enter + Esc). Top-left: Home Stage, Discover Genres, Continue Watching, TV Health, Nanny Mode, Pro / Family Pass. Top-right: HUD Lock, Voice Mode, Nanny Quick Status, Privacy/opt-in, Pro/Free switcher, Grok Voice. The HUD auto-fades after 6 seconds of idle on the open home stage and **never** auto-fades while a drop-down or drawer is open. Deeper modules open as glass drawers that collapse on Back.
+
+The Assistant HUD corner shows the active **Grok Voice** (Ara Warm, Rex Crisp, Sal Calm, Eve Energetic, Leo Deep). Preview uses Web Speech / `speechSynthesis`; `createGrokRealtimeAdapter` is the seam for the xAI Grok Realtime Voice API. Choice persists in local storage (`tvplaya.grokVoice`).
 
 ## Platform adapter
 
@@ -108,7 +125,7 @@ These screens are owned by core + UI and must behave the same on every TV brand:
 | Assistant | Voice + text intents (watch, remind, message, shop) |
 | Pro | TV Playa Pro / Family Pass entitlement + demo toggle |
 
-Ads, shopping links, and assistant shopping intents all pass through the **affiliate router**. The ad engine reads entitlement: if Pro / Family Pass is active, native slots render nothing.
+Ads, shopping links, and assistant shopping intents all pass through the **affiliate router**. Native slots call `fillNativeSlot` with a Summit `PlacementResponse` when one exists, otherwise house creatives. The ad engine reads entitlement: if Pro / Family Pass is active, native slots render nothing.
 
 ## Companion architecture (phones and watches)
 
@@ -156,6 +173,7 @@ IAP fulfillment is per store (Samsung Checkout, Google Play Billing, App Store, 
 - DUID / device identifiers from Tizen are shown redacted and never sent in this MVP.
 - Continue Watching and activity logs stay on-device until a companion backend exists.
 - Affiliate URLs may include `utm_*` and `ref=tvplaya` campaign tags only.
+- Summit hooks send consent flags, nanny safety flags, signed events, and aggregated genre weights only — never DUID or watch-history titles.
 
 ## Testing matrix
 

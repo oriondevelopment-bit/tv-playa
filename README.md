@@ -2,11 +2,14 @@
 
 **An open-source smart TV, smartphone, and smartwatch companion, parental-control guardian, and TV control assistant by NOIC Survival LLC.**
 
+**Powered by Grok.** Super intelligence, not just AI — a living-room HUD that thinks with you, not at you. TV Playa is owned and published by **NOIC Survival LLC**. Grok (Grok AI / xAI, with SpaceX AI in the same super-intelligence family of positioning) is the co-branded intelligence layer inside the assistant and voice selector, not the rights holder.
+
 TV Playa loads onto a smart TV as an app — **Samsung Tizen first** — and extends to phones and watches. It helps people find something worth watching across Prime Video, Netflix, Hulu, Apple TV, Angel Studios, and other apps, keeps the TV healthy, looks after the kids, and acts as a living-room admin assistant.
 
-This repository now contains a **testable Samsung Tizen TV Web App MVP** that also runs in a desktop browser with arrow-key remote emulation. The living-room UI is a **gamer-style HUD**: a wide-open cinema stage with translucent corner clusters (not a wall-to-wall dashboard).
+This repository is the **open-core public client**: a **testable Samsung Tizen TV Web App MVP** that also runs in a desktop browser with arrow-key remote emulation. The living-room UI is a **gamer-style HUD**: a wide-open cinema stage, translucent corner clusters, and cascading corner drop-down menus (not a wall-to-wall dashboard). Cloud super-intelligence orchestration, demographic/location/taste profiling, ad-serving, fraud, and OEM licensing APIs stay **private** with NOIC Survival LLC + Summit.
 
-- **Company:** NOIC Survival LLC
+- **Company / owner:** NOIC Survival LLC
+- **Intelligence layer:** Powered by Grok
 - **Source:** https://github.com/oriondevelopment-bit/tv-playa
 - **License:** Apache License 2.0 with the NOIC Survival LLC Mandatory Attribution & Terms and Conditions Addendum (see [License & Attribution](#open-source-license--attribution))
 
@@ -58,9 +61,16 @@ Use it on **Nanny** to open parental settings. Change it in that screen; it is s
 
 Open **Pro**, then **Enable demo Pro**. Ads disappear, the assistant turn cap lifts, and Nanny shows live phone/watch alert previews. Toggle it off to return to the free, ad-supported tier. This is a local QA entitlement, not a store purchase.
 
-Corner HUD auto-fades after **6 seconds** of no input on the open home stage (any arrow/click/mouse movement wakes it). Use **Lock HUD** (top-right) to keep clusters visible. Idle ambient card: stop using the remote for **30 seconds** on the free tier to see the Sponsored idle creative.
+Corner HUD auto-fades after **6 seconds** of no input on the open home stage (any arrow/click/mouse movement wakes it). It **never** auto-fades while a corner drop-down or drawer is open. Use **Lock HUD** (top-right System menu) to keep clusters visible. Idle ambient card: stop using the remote for **30 seconds** on the free tier to see the Sponsored idle creative.
 
-Esc / Backspace from Discover, Health, Nanny, Assistant, or Pro collapses the HUD overlay back to the open cinema stage.
+**Corner drop-downs.** Open **Menu** (top-left) or **System** (top-right) and drive them with `ArrowUp` / `ArrowDown` / `ArrowLeft` / `ArrowRight`, `Enter`, and `Esc` to collapse back to the cinema stage.
+
+- Top-left: Home Stage, Discover Genres, Continue Watching, TV Health, Nanny Mode, Pro / Family Pass
+- Top-right: HUD Lock, Voice Mode, Nanny Quick Status, Privacy / opt-in consent, Pro/Free switcher, Grok Voice
+
+**Grok Voice.** Ara (Warm), Rex (Crisp), Sal (Calm), Eve (Energetic), Leo (Deep). Pick one in the Assistant drawer or the System menu; it persists in local storage and shows on the HUD. Preview uses the browser Web Speech / `speechSynthesis` fallback while the adapter is shaped for the xAI Grok Realtime Voice API.
+
+Esc / Backspace from a drop-down, Discover, Health, Nanny, Assistant, or Pro collapses back to the open cinema stage.
 
 ---
 
@@ -100,13 +110,14 @@ Tizen 5.5+ (2019 and newer) is the documented floor. The adapter talks to `tizen
 ## Project structure
 
 ```
-docs/ARCHITECTURE.md    Multi-brand TV + companion architecture
-docs/MONETIZATION.md    Freemium, ads, affiliate, dual-license, ops boundary
+docs/ARCHITECTURE.md    Open-core split, HUD, brand adapters
+docs/MONETIZATION.md    Freemium, native ads, Summit hooks, dual-license
 public/config.xml       Samsung Tizen widget manifest
 public/icon.png         Launcher icon
-src/core/               Platform-agnostic product logic
+src/core/               Platform-agnostic product logic (incl. Grok voice)
 src/platforms/          Tizen + browser adapters, app-launch deep links
-src/ui/                 10-foot UI, spatial navigation, screens
+src/services/           Public Summit contract stubs (placement, consent, telemetry, taste)
+src/ui/                 10-foot HUD, corner menus, spatial navigation
 scripts/                Icon generator + headless browser verify
 ```
 
@@ -118,12 +129,12 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a platform. Read
 
 | Surface | Behavior |
 |---|---|
-| **Home** | Full-bleed cinema stage + corner HUD: nav (top-left), status (top-right), Continue Watching / genres (bottom-left), Assistant + Sponsored card (bottom-right, free tier) |
+| **Home** | Full-bleed cinema stage + corner HUD + gamer drop-downs; Powered by Grok badge; Continue Watching / genres (bottom-left); Assistant + Sponsored card (bottom-right, free tier) |
 | **Discover** | Curated genres and personalized picks |
 | **Continue** | Resume Prime Video, Netflix, Hulu, Apple TV, Angel Studios, and others via the app-launch adapter (mock modal in the browser) |
 | **Health** | Storage/cache advisor, app/network hygiene, Tizen diagnostics, scan-card ad slot |
 | **Nanny** | PIN, age-rating ceiling, bedtime / quiet hours, blocked genres/apps, activity log, phone/watch alert preview |
-| **Assistant** | Web Speech API when available, plus keyboard and quick prompts — watch recs, “what was I watching?”, simulated messages, shopping routed through the affiliate layer |
+| **Assistant** | Grok Voice selector (Ara / Rex / Sal / Eve / Leo), Web Speech + keyboard, shopping via the affiliate layer |
 | **Pro** | TV Playa Pro / Family Pass copy and a local demo entitlement toggle |
 
 House ads promote **No One Is Coming** (book + app) from NOIC Survival LLC and are replaced by direct sponsors or CTV networks later without a UI rewrite.

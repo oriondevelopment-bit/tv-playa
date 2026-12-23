@@ -1,3 +1,4 @@
+import type { PlacementResponse } from "../services/summitContract";
 import { routeAffiliate, type AffiliateDestination, type RoutedLink } from "./affiliate";
 import { isPro, type EntitlementState } from "./entitlement";
 
@@ -102,6 +103,45 @@ export function resolveSlot(
       campaign: creative.campaign,
     }),
   };
+}
+
+/**
+ * Native Sponsored fill with the Summit placement hook.
+ * Live JSON from Summit can swap house creatives without changing the slot UI.
+ */
+export function fillNativeSlot(
+  slotId: AdSlotId,
+  entitlement: EntitlementState,
+  placement: PlacementResponse | null | undefined,
+  config: AdEngineConfig = DEFAULT_AD_CONFIG,
+): ResolvedAd | null {
+  if (isPro(entitlement)) return null;
+  if (placement?.fill === "empty") return null;
+  if (placement?.creative && (placement.fill === "direct" || placement.fill === "network")) {
+    const summit = placement.creative;
+    const creative: AdCreative = {
+      id: summit.id,
+      slot: slotId,
+      kicker: `${placement.fill === "direct" ? "Direct" : "Network"} · ${summit.advertiser}`,
+      title: summit.headline,
+      body: summit.body,
+      cta: summit.cta,
+      destination: "noic-home",
+      campaign: summit.id,
+      accent: "#c9a227",
+    };
+    const link: RoutedLink = {
+      ...routeAffiliate({
+        destination: "noic-home",
+        slot: slotId,
+        campaign: summit.id,
+      }),
+      url: summit.destinationUrl,
+      label: summit.advertiser,
+    };
+    return { creative, label: "Sponsored", link };
+  }
+  return resolveSlot(slotId, entitlement, config);
 }
 
 export function sponsoredLabel(): "Sponsored" {

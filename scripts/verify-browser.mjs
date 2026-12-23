@@ -74,11 +74,36 @@ try {
   );
   await page.screenshot({ path: path.join(artifactDir, "tv-playa-hud-awake.png"), fullPage: true });
 
+  await page.waitForSelector("button[data-nav-id='nav-tl-menu']");
+  await page.$eval("button[data-nav-id='nav-tl-menu']", (el) => (el instanceof HTMLElement ? el.click() : undefined));
+  await page.waitForSelector("[data-testid='hud-menu-tl']", { timeout: 5_000 });
+  const dropdownText = await page.evaluate(() => document.body.innerText);
+  if (!dropdownText.includes("Home Stage") || !dropdownText.includes("Nanny Mode")) {
+    throw new Error(`Top-left drop-down missing expected items:\n${dropdownText.slice(0, 1200)}`);
+  }
+  await page.screenshot({ path: path.join(artifactDir, "tv-playa-dropdown.png"), fullPage: true });
+  await page.screenshot({ path: path.join(localDir, "dropdown.png"), fullPage: true });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-testid='hud-menu-tl']"), { timeout: 4_000 });
+
+  await page.$eval("button[data-nav-id='nav-tr-menu']", (el) => (el instanceof HTMLElement ? el.click() : undefined));
+  await page.waitForSelector("[data-testid='hud-menu-tr']", { timeout: 5_000 });
+  await page.$eval("button[data-nav-id='tr-menu-voice']", (el) => (el instanceof HTMLElement ? el.click() : undefined));
+  await page.waitForFunction(
+    () => document.body.innerText.includes("Rex") && document.body.innerText.includes("Crisp"),
+    { timeout: 5_000 },
+  );
+  await page.screenshot({ path: path.join(artifactDir, "tv-playa-grok-voice.png"), fullPage: true });
+  await page.screenshot({ path: path.join(localDir, "grok-voice.png"), fullPage: true });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-testid='hud-menu-tr']"), { timeout: 4_000 });
+
   for (const [nav, needle, file] of [
     ["nav-discover", "Genre discovery", "tv-playa-discover.png"],
     ["nav-health", "TV health", "tv-playa-health.png"],
     ["nav-nanny", "parental PIN", "tv-playa-nanny-pin.png"],
-    ["nav-assistant", "Admin assistant", "tv-playa-assistant.png"],
+    ["nav-assistant", "Grok Voice", "tv-playa-assistant.png"],
     ["nav-pro", "Family Pass", "tv-playa-pro.png"],
   ]) {
     await page.waitForSelector(`button[data-nav-id='${nav}']`);

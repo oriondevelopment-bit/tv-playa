@@ -3,6 +3,19 @@ import { type ResolvedAd } from "./core/ads";
 import { ASSISTANT_USAGE_KEY } from "./core/assistant";
 import { titleById, type GenreId, type Title } from "./core/catalog";
 import {
+  loadConsent,
+  loadVoiceMode,
+  saveConsent,
+  saveVoiceMode,
+  toggleConsent,
+} from "./core/consent";
+import {
+  createSpeechSynthesisAdapter,
+  loadGrokVoice,
+  saveGrokVoice,
+  type GrokVoice,
+} from "./core/grokVoice";
+import {
   hydrateContinue,
   loadContinueWatching,
   markProgress,
@@ -38,7 +51,23 @@ import {
   TitleScreen,
   filteredContinue,
 } from "./ui/screens";
-import { CinemaStage, HudBottomLeft, HudBottomRight, HudTopLeft, HudTopRight, type OverlayId } from "./ui/Hud";
+import {
+  CinemaStage,
+  HudBottomLeft,
+  HudBottomRight,
+  HudTopLeft,
+  HudTopRight,
+  type HudMenu,
+  type OverlayId,
+  type TrSubmenu,
+} from "./ui/Hud";
+import {
+  DEMO_HOUSEHOLD_REF,
+  buildPlacementRequest,
+  buildSignedEvent,
+  createLocalSummitStub,
+  type PlacementResponse,
+} from "./services/summitContract";
 import { AMBIENT_IDLE_MS, HUD_FADE_MS } from "./ui/hud";
 import { Focusable, SpatialRoot } from "./ui/SpatialNav";
 
@@ -67,8 +96,16 @@ export default function App() {
   const [network, setNetwork] = useState<Awaited<ReturnType<typeof platform.getNetworkHealth>> | null>(null);
   const [findings, setFindings] = useState(hygieneFindings({ unknownApps: 1, lastScanHours: 5, developerMode: true, autoUpdate: true }));
   const [scanning, setScanning] = useState(false);
+  const [consent, setConsent] = useState(() => loadConsent(store));
+  const [voice, setVoice] = useState(() => loadGrokVoice(store));
+  const [voiceMode, setVoiceMode] = useState(() => loadVoiceMode(store));
+  const [menu, setMenu] = useState<HudMenu>(null);
+  const [trSubmenu, setTrSubmenu] = useState<TrSubmenu>(null);
+  const [placement, setPlacement] = useState<PlacementResponse | null>(null);
 
-  const canFadeHud = screen === "home" && !launch && !ambient && !hudLocked;
+  const summit = useMemo(() => createLocalSummitStub(), []);
+  const voiceAdapter = useMemo(() => createSpeechSynthesisAdapter(), []);
+  const canFadeHud = screen === "home" && !launch && !ambient && !hudLocked && !menu;
   const sleepingRef = useRef(false);
   sleepingRef.current = hudSleeping && canFadeHud;
 
@@ -120,7 +157,18 @@ export default function App() {
   }, [canFadeHud]);
 
   useEffect(() => {
-    if (screen !== "home" || launch || hudLocked) {
+    const request = buildPlacementRequest({
+      slotId: "home-hero",
+      householdRef: DEMO_HOUSEHOLD_REF,
+      deviceClass: platform.id,
+      consent,
+      parental,
+    });
+    void summit.requestPlacement(request).then(setPlacement);
+  }, [consent, parental, summit]);
+
+  useEffect(() => {
+    if (screen !== "home" || launch || hudLocked || menu) {
       setAmbient(false);
       return;
     }
@@ -137,7 +185,7 @@ export default function App() {
       window.removeEventListener("keydown", bump);
       window.removeEventListener("pointerdown", bump);
     };
-  }, [screen, launch, hudLocked]);
+  }, [screen, launch, hudLocked, menu]);
 
   useEffect(() => {
     const onHelp = (event: KeyboardEvent) => {
@@ -152,10 +200,20 @@ export default function App() {
   const go = useCallback((next: OverlayId) => {
     setScreen(next);
     setHudSleeping(false);
+    setMenu(null);
+    setTrSubmenu(null);
     if (next !== "nanny") setNannyUnlocked(false);
   }, []);
 
   const back = useCallback(() => {
+    if (trSubmenu) {
+      setTrSubmenu(null);
+      return;
+    }
+    if (menu) {
+      setMenu(null);
+      return;
+    }
     if (launch) {
       setLaunch(null);
       return;
@@ -173,7 +231,7 @@ export default function App() {
       return;
     }
     platform.exitApp();
-  }, [ambient, launch, nannyUnlocked, screen]);
+  }, [ambient, launch, menu, nannyUnlocked, screen, trSubmenu]);
 
   const openTitle = (title: Title) => {
     setSelectedTitle(title);
@@ -203,12 +261,30 @@ export default function App() {
   };
 
   const openAd = (ad: ResolvedAd) => {
+    void summit.reportEvent(buildSignedEvent({ kind: "click", slotId: ad.creative.slot }));
     setLaunch({
       ok: true,
       mode: "mock",
       target: ad.link.url,
       message: `${ad.label} · ${ad.creative.title}. ${ad.link.disclosure}. TV Playa does not overlay other apps to show this.`,
     });
+  };
+
+  const selectVoice = (next: GrokVoice) => {
+    setVoice(next);
+    saveGrokVoice(store, next);
+  };
+
+  const previewVoice = (next: GrokVoice) => {
+    selectVoice(next);
+    void voiceAdapter.preview(next);
+    void summit.reportEvent(buildSignedEvent({ kind: "voice_preview" }));
+  };
+
+  const updateConsent = (key: "personalizedAds" | "analytics" | "profiling") => {
+    const next = toggleConsent(consent, key);
+    setConsent(next);
+    saveConsent(store, next);
   };
 
   const updateParental = (next: ParentalSettings) => {
@@ -300,6 +376,10 @@ export default function App() {
           continueWatching={hydrated}
           entitlement={entitlement}
           used={assistantUsed}
+          voice={voice}
+          voiceMode={voiceMode}
+          onSelectVoice={selectVoice}
+          onPreviewVoice={previewVoice}
           onUse={() => {
             const next = assistantUsed + 1;
             setAssistantUsed(next);
@@ -329,7 +409,7 @@ export default function App() {
 
   return (
     <SpatialRoot
-      resetKey={`${screen}-${ambient}-${Boolean(launch)}-${nannyUnlocked}-${hudAsleep}`}
+      resetKey={`${screen}-${ambient}-${Boolean(launch)}-${nannyUnlocked}-${hudAsleep}-${menu}-${trSubmenu}`}
       onBack={back}
       onExit={() => platform.exitApp()}
     >
@@ -340,13 +420,43 @@ export default function App() {
           data-testid="hud-cluster"
           data-hud-sleep={hudAsleep ? "true" : undefined}
         >
-          <HudTopLeft platformName={platform.name} screen={screen === "title" ? "home" : screen} onNav={go} />
+          <HudTopLeft
+            platformName={platform.name}
+            screen={screen === "title" ? "home" : screen}
+            menuOpen={menu === "tl"}
+            onToggleMenu={() => {
+              setTrSubmenu(null);
+              setMenu((current) => (current === "tl" ? null : "tl"));
+            }}
+            onNav={go}
+          />
           <HudTopRight
             entitlement={entitlement}
             parental={parental}
             findings={findings}
             locked={hudLocked}
+            voice={voice}
+            voiceMode={voiceMode}
+            consent={consent}
+            menuOpen={menu === "tr"}
+            submenu={trSubmenu}
+            onToggleMenu={() => {
+              setTrSubmenu(null);
+              setMenu((current) => (current === "tr" ? null : "tr"));
+            }}
             onToggleLock={() => setHudLocked((value) => !value)}
+            onToggleVoiceMode={() => {
+              const next = !voiceMode;
+              setVoiceMode(next);
+              saveVoiceMode(store, next);
+            }}
+            onToggleConsent={updateConsent}
+            onSetPlan={(plan) => setPlan(plan)}
+            onOpenNanny={() => go("nanny")}
+            onOpenVoiceSub={() => setTrSubmenu("voice")}
+            onSelectVoice={selectVoice}
+            onPreviewVoice={previewVoice}
+            onBackSub={() => setTrSubmenu(null)}
           />
           <HudBottomLeft
             items={hydrated}
@@ -356,10 +466,16 @@ export default function App() {
             onOpenTitle={openTitle}
             onOpenContinue={() => go("continue")}
           />
-          <HudBottomRight entitlement={entitlement} onAssistant={() => go("assistant")} onOpenAd={openAd} />
+          <HudBottomRight
+            entitlement={entitlement}
+            voice={voice}
+            placement={placement}
+            onAssistant={() => go("assistant")}
+            onOpenAd={openAd}
+          />
           {legend && !hudAsleep ? (
             <div className="legend">
-              Arrows move · Enter selects · Esc collapses HUD panels · HUD fades in 6s · PIN 0000
+              Arrows move · Enter selects · Esc collapses menus · HUD fades in 6s · PIN 0000
             </div>
           ) : null}
         </div>
