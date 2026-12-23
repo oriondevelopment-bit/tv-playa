@@ -1,0 +1,81 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.npm/
+dist/
+build/
+out/
+coverage/
+.next/
+.turbo/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+
+# IDE / editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*.iml
+.project
+.settings/
+
+# Xcode / Apple
+xcuserdata/
+DerivedData/
+*.xcuserstate
+Pods/
+
+# Android
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# Logs / temp
+*.log
+tmp/
+temp/
