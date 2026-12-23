@@ -16,7 +16,14 @@ This document is the locked-in architecture for that expansion. It is written so
 | Native **Sponsored** slots + affiliate router + house-ad fallback | Fraud / verification layer |
 | Privacy-first hook interfaces in `src/services/summitContract.ts` | Streamer / OEM licensing APIs |
 
-The four public hooks — **Placement Request**, **Consent & Nanny-Mode Safety Flags**, **Signed Event Telemetry**, **Aggregated Taste Summary** — are TypeScript contracts plus a local house-fill stub. Live Summit JSON drops in by matching the `schema` field. No names, emails, DUID, or raw title strings leave the device through these hooks.
+The public TV client **never calls Summit**. Only TV Playa’s closed-source backend talks to Summit server-to-server with HMAC (`X-Summit-Key` + `X-Summit-Signature`). Zero Summit secrets live in this repo. `src/services/summitContract.ts` is the exact JSON contract for the four hooks:
+
+| Hook | Endpoint | Notes |
+|---|---|---|
+| Placement decide | `POST /api/v1/tvplaya/placements/decide` | Returns `decision_id`, 10-min `placement_token` (`ttl_sec: 600`), `creative.disclosure_label: "Sponsored"`, `tracking_url`, `viewability_rule`. If `nanny_mode_active \|\| kids_profile \|\| coppa_restricted`, fill is contextual-only family-safe. |
+| Consent | `PUT /api/v1/tvplaya/households/{household_id}/consent` | `consent_version`, ads/taste/demographics/coarse-location opt-ins, nanny / kids / COPPA flags, `updated_at` |
+| Events | `POST /api/v1/tvplaya/events` | Client may emit `impression`, `viewable_impression`, `dismiss`, `voice_engagement`, `qr_displayed`, `companion_handoff` only. Never trust the client for billable `qr_scan`, `affiliate_click`, or `iap_convert`. |
+| Taste summary | `POST /api/v1/tvplaya/households/{household_id}/taste-summary` | Backend-to-backend batch: `window_days`, `genre_affinities`, `daypart_weights`, `active_platforms`, optional `opt_in_demographics` when opted in. Zero PII or streaming credentials. |
 
 ## Design principles
 
@@ -89,9 +96,13 @@ All clients must honor this input map:
 
 Spatial navigation is rectangle-based (nearest neighbor in the requested direction) with optional row scopes and modal focus traps. It is designed for a 10-foot living room: large hit targets, high-contrast focus rings, and no pointer requirement.
 
-The Tizen client UI is a **gamer-style HUD**, not a dashboard: a full-bleed cinema stage in the center, translucent corner clusters, and cascading **corner drop-down menus** (D-pad + Enter + Esc). Top-left: Home Stage, Discover Genres, Continue Watching, TV Health, Nanny Mode, Pro / Family Pass. Top-right: HUD Lock, Voice Mode, Nanny Quick Status, Privacy/opt-in, Pro/Free switcher, Grok Voice. The HUD auto-fades after 6 seconds of idle on the open home stage and **never** auto-fades while a drop-down or drawer is open. Deeper modules open as glass drawers that collapse on Back.
+The Tizen client UI is a **gamer-style HUD**, not a dashboard: a full-bleed cinema stage in the center (~80–90% open) with **~5% TV-safe outer margins** so overscan never clips corner clusters. Cascading **corner drop-down menus** use D-pad + Enter + Esc. Top-left: Home Stage, Discover Genres, Continue Watching, TV Health, Nanny Mode, Pro / Family Pass. Top-right: HUD Lock, Minimal HUD, Voice Mode, Nanny Quick Status, Privacy/opt-in, Pair Phone / Watch Mic, Pro/Free switcher, Grok Voice. The HUD auto-fades after 6 seconds of idle on the open home stage and **never** auto-fades while a drop-down or drawer is open. **Minimal HUD** strips Home to the Grok Voice Orb / status dot until any remote key. Deeper modules open as glass drawers that collapse on Back.
 
-The Assistant HUD corner shows the active **Grok Voice** (Ara Warm, Rex Crisp, Sal Calm, Eve Energetic, Leo Deep). Preview uses Web Speech / `speechSynthesis`; `createGrokRealtimeAdapter` is the seam for the xAI Grok Realtime Voice API. Choice persists in local storage (`tvplaya.grokVoice`).
+A bottom-right **Grok Voice Orb** (idle, listening waveform, thinking, speaking) shows the active voice and mic source (`Phone Relay · Wi-Fi`) plus a 1–2 line caption. Preview uses Web Speech / `speechSynthesis`; `createGrokRealtimeAdapter` is the seam for xAI Grok Realtime Voice (`/v1/realtime`, ephemeral tokens). Choice persists in local storage (`tvplaya.grokVoice`).
+
+### Voice path: QR / Wi-Fi Cloud Voice Relay (no Bluetooth)
+
+Samsung Tizen **does not expose raw remote or TV microphone audio to third-party web apps**. Bluetooth on TVs is audio-out, not a mic-in pairing path for the web widget. The primary universal voice path is therefore **QR + 6-character code → phone or Apple Watch → Wi-Fi/cloud → Grok Realtime Voice**. The TV never needs a built-in mic. The same relay works on the way home.
 
 ## Platform adapter
 
@@ -125,7 +136,7 @@ These screens are owned by core + UI and must behave the same on every TV brand:
 | Assistant | Voice + text intents (watch, remind, message, shop) |
 | Pro | TV Playa Pro / Family Pass entitlement + demo toggle |
 
-Ads, shopping links, and assistant shopping intents all pass through the **affiliate router**. Native slots call `fillNativeSlot` with a Summit `PlacementResponse` when one exists, otherwise house creatives. The ad engine reads entitlement: if Pro / Family Pass is active, native slots render nothing.
+Ads, shopping links, and assistant shopping intents all pass through the **affiliate router**. Native slots call `fillNativeSlot` with a `PlacementDecision` from **TV Playa’s backend** (never Summit from the device). House creatives fill when the decision is `house` / `contextual` or family-safe mode is on. The ad engine reads entitlement: if Pro / Family Pass is active, native slots render nothing.
 
 ## Companion architecture (phones and watches)
 
@@ -133,8 +144,8 @@ Companions are not in this MVP binary. The lock-in for when they ship:
 
 ### Pairing
 
-- TV shows a 6-character pairing code on the Pro / Nanny screen.
-- Phone / watch confirms on the local network (first release) or via an authenticated NOIC Survival account (later).
+- TV shows a QR code + 6-character pairing code in System / Assistant (**Pair Phone / Watch Mic**).
+- Phone / watch connects over Wi-Fi/cloud to Grok Realtime Voice. No Bluetooth pairing.
 - One Family Pass can pair multiple TVs and multiple guardians.
 
 ### Transport
@@ -173,7 +184,7 @@ IAP fulfillment is per store (Samsung Checkout, Google Play Billing, App Store, 
 - DUID / device identifiers from Tizen are shown redacted and never sent in this MVP.
 - Continue Watching and activity logs stay on-device until a companion backend exists.
 - Affiliate URLs may include `utm_*` and `ref=tvplaya` campaign tags only.
-- Summit hooks send consent flags, nanny safety flags, signed events, and aggregated genre weights only — never DUID or watch-history titles.
+- Summit is reached only by TV Playa’s backend (HMAC). The public client sends display events and consent; taste summaries are backend-to-backend. Never DUID, emails, or watch-history titles.
 
 ## Testing matrix
 

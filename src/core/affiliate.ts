@@ -1,4 +1,7 @@
+import { NOIC_PUBLIC_URL } from "./brand";
+
 export type AffiliateDestination =
+  | "noic-book"
   | "noic-book-vol1"
   | "noic-book-vol2"
   | "noic-book-set"
@@ -24,47 +27,21 @@ export interface RoutedLink {
   destination: AffiliateDestination;
 }
 
-const DESTINATIONS: Record<
-  Exclude<AffiliateDestination, "show-deep-link">,
-  { url: string; label: string }
-> = {
-  "noic-book-vol1": {
-    url: "https://nooneiscoming.us/",
-    label: "No One Is Coming · Vol. 1 Bug-In",
-  },
-  "noic-book-vol2": {
-    url: "https://nooneiscoming.us/",
-    label: "No One Is Coming · Vol. 2 Bug-Out",
-  },
-  "noic-book-set": {
-    url: "https://nooneiscoming.us/",
-    label: "No One Is Coming · two-volume set",
-  },
-  "noic-app": {
-    url: "https://nooneiscoming.us/app",
-    label: "No One Is Coming app",
-  },
-  "noic-home": {
-    url: "https://nooneiscoming.us/",
-    label: "nooneiscoming.us",
-  },
-  "shopping-water": {
-    url: "https://nooneiscoming.us/",
-    label: "Water & storage checklist",
-  },
-  "shopping-first-aid": {
-    url: "https://nooneiscoming.us/",
-    label: "First Aid topics from the book",
-  },
-  "shopping-go-bag": {
-    url: "https://nooneiscoming.us/",
-    label: "Go-bag checklist",
-  },
+const DESTINATIONS: Record<Exclude<AffiliateDestination, "show-deep-link">, { url: string; label: string }> = {
+  "noic-book": { url: NOIC_PUBLIC_URL, label: "No One Is Coming · book" },
+  "noic-book-vol1": { url: NOIC_PUBLIC_URL, label: "No One Is Coming · book" },
+  "noic-book-vol2": { url: NOIC_PUBLIC_URL, label: "No One Is Coming · book" },
+  "noic-book-set": { url: NOIC_PUBLIC_URL, label: "No One Is Coming · book" },
+  "noic-app": { url: NOIC_PUBLIC_URL, label: "No One Is Coming app" },
+  "noic-home": { url: NOIC_PUBLIC_URL, label: "noicsurvival.com" },
+  "shopping-water": { url: NOIC_PUBLIC_URL, label: "Water & storage checklist" },
+  "shopping-first-aid": { url: NOIC_PUBLIC_URL, label: "First Aid topics from the book" },
+  "shopping-go-bag": { url: NOIC_PUBLIC_URL, label: "Go-bag checklist" },
 };
 
 export function routeAffiliate(intent: AffiliateIntent): RoutedLink {
   if (intent.destination === "show-deep-link") {
-    const url = new URL("https://nooneiscoming.us/");
+    const url = new URL(NOIC_PUBLIC_URL);
     applyCampaign(url, intent);
     if (intent.contentId) url.searchParams.set("watch", intent.contentId);
     return {
@@ -100,9 +77,8 @@ export function shoppingForQuery(query: string): AffiliateIntent {
   if (/(aid|med|first aid|bandage)/.test(q)) return { destination: "shopping-first-aid", campaign: "assistant" };
   if (/(bag|bug.?out|go-bag|gobag)/.test(q)) return { destination: "shopping-go-bag", campaign: "assistant" };
   if (/(app|radar|android)/.test(q)) return { destination: "noic-app", campaign: "assistant" };
-  if (/(bug.?out|volume 2|vol\.? 2)/.test(q)) return { destination: "noic-book-vol2", campaign: "assistant" };
-  if (/(book|survival|no one is coming|bug.?in)/.test(q)) {
-    return { destination: "noic-book-set", campaign: "assistant" };
+  if (/(book|survival|no one is coming|bug.?in|bug.?out)/.test(q)) {
+    return { destination: "noic-book", campaign: "assistant" };
   }
   return { destination: "noic-home", campaign: "assistant" };
 }

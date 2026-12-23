@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { resolveSlot, type ResolvedAd } from "../core/ads";
 import type { GrokVoice } from "../core/grokVoice";
+import type { PairingState } from "../core/pairing";
 import { GrokVoiceSelector, PoweredByGrok } from "./GrokVoiceSelector";
+import type { VoiceOrbState } from "./GrokVoiceOrb";
+import { PairingCard } from "./PairingCard";
 import {
   FREE_ASSISTANT_TURNS,
   answerAssistant,
@@ -376,6 +379,9 @@ export function AssistantScreen({
   voiceMode,
   onSelectVoice,
   onPreviewVoice,
+  pairing,
+  onPair,
+  onVoiceState,
   onUse,
 }: {
   continueWatching: HydratedContinue[];
@@ -385,6 +391,9 @@ export function AssistantScreen({
   voiceMode: boolean;
   onSelectVoice: (voice: GrokVoice) => void;
   onPreviewVoice: (voice: GrokVoice) => void;
+  pairing: PairingState;
+  onPair: (source: "phone" | "watch") => void;
+  onVoiceState?: (state: VoiceOrbState, caption?: string) => void;
   onUse: () => void;
 }) {
   const [text, setText] = useState("");
@@ -400,6 +409,7 @@ export function AssistantScreen({
   const allowed = canUseAssistant(used, entitlement);
 
   const speak = (result: AssistantResult) => {
+    onVoiceState?.("speaking", result.spoken.slice(0, 140));
     setTurns((current) => [...current, { role: "bot", text: result.spoken }]);
   };
 
@@ -416,6 +426,7 @@ export function AssistantScreen({
       return;
     }
     onUse();
+    onVoiceState?.("thinking", "Grok is thinking…");
     setTurns((current) => [...current, { role: "user", text: value }]);
     const result = answerAssistant({ text: value, continueWatching, entitlement });
     speak(result);
@@ -454,6 +465,7 @@ export function AssistantScreen({
     };
     rec.onend = () => setListening(false);
     setListening(true);
+    onVoiceState?.("listening", "Listening from the couch…");
     rec.start();
   };
 
@@ -468,6 +480,7 @@ export function AssistantScreen({
         <p className="lede">Super intelligence, not just AI — {voice.name} ({voice.tag}) is on deck{voiceMode ? ", voice mode live" : ""}.</p>
         <p className="meta">Turns left: {remaining === "unlimited" ? "Unlimited (Pro)" : remaining}</p>
         <GrokVoiceSelector voice={voice} onSelect={onSelectVoice} onPreview={onPreviewVoice} prefix="ask" />
+        <PairingCard pairing={pairing} prefix="ask" onPair={onPair} />
         <div className="transcript">
           {turns.map((turn, index) => (
             <div key={`${turn.role}-${index}`} className={`bubble ${turn.role}`}>

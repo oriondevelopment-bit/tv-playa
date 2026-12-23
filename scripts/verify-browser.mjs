@@ -50,9 +50,10 @@ try {
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle0", timeout: 30_000 });
   await page.waitForSelector(".wordmark", { timeout: 10_000 });
   const body = await page.evaluate(() => document.body.innerText);
-  if (!body.includes("Playa") || !/sponsored/i.test(body)) {
+  if (!body.includes("Playa") || !/sponsored/i.test(body) || !body.includes("Powered by Grok")) {
     throw new Error(`Home did not render the free-tier shell:\n${body.slice(0, 1200)}`);
   }
+  await page.waitForSelector("[data-testid='grok-voice-orb']");
   await page.screenshot({ path: path.join(artifactDir, "tv-playa-home.png"), fullPage: true });
   await page.screenshot({ path: path.join(localDir, "home.png"), fullPage: true });
 
@@ -95,6 +96,16 @@ try {
   );
   await page.screenshot({ path: path.join(artifactDir, "tv-playa-grok-voice.png"), fullPage: true });
   await page.screenshot({ path: path.join(localDir, "grok-voice.png"), fullPage: true });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-testid='hud-menu-tr']"), { timeout: 4_000 });
+
+  await page.$eval("button[data-nav-id='nav-tr-menu']", (el) => (el instanceof HTMLElement ? el.click() : undefined));
+  await page.waitForSelector("[data-testid='hud-menu-tr']", { timeout: 5_000 });
+  await page.$eval("button[data-nav-id='tr-menu-pair']", (el) => (el instanceof HTMLElement ? el.click() : undefined));
+  await page.waitForSelector("[data-testid='pair-phone-card']", { timeout: 5_000 });
+  await page.screenshot({ path: path.join(artifactDir, "tv-playa-pair.png"), fullPage: true });
+  await page.screenshot({ path: path.join(localDir, "pair.png"), fullPage: true });
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector("[data-testid='hud-menu-tr']"), { timeout: 4_000 });

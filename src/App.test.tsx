@@ -19,6 +19,8 @@ describe("TV Playa shell", () => {
     expect(screen.getByText(/Continue watching/i)).toBeInTheDocument();
     expect(screen.getByTestId("cinema-stage")).toBeInTheDocument();
     expect(screen.getByTestId("hud-cluster")).not.toHaveClass("is-sleeping");
+    expect(screen.getByTestId("grok-voice-orb")).toBeInTheDocument();
+    expect(screen.getByTestId("hud-voice-name")).toHaveTextContent("Ara");
   });
 
   it("hides Sponsored inventory when demo Pro is enabled", async () => {
@@ -80,5 +82,18 @@ describe("TV Playa shell", () => {
     expect(screen.getAllByText(/Super intelligence, not just AI/i).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: /Eve · Energetic/ }));
     expect(screen.getByTestId("hud-voice-name")).toHaveTextContent("Eve");
+    expect(screen.getByTestId("pair-phone-card")).toBeInTheDocument();
+  });
+
+  it("opens the QR pairing card from System and can enable Minimal HUD", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "System" }));
+    await user.click(screen.getByRole("button", { name: /Pair Phone \/ Watch Mic/ }));
+    expect(screen.getByTestId("pair-phone-card")).toBeInTheDocument();
+    expect(screen.getByTestId("pair-code").textContent).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "◂ Back System" }));
+    await user.click(screen.getByRole("button", { name: /Minimal HUD/ }));
+    expect(window.localStorage.getItem("tvplaya.minimalHud")).toContain("true");
   });
 });

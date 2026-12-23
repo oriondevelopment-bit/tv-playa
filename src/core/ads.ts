@@ -1,4 +1,5 @@
-import type { PlacementResponse } from "../services/summitContract";
+import type { PlacementDecision } from "../services/summitContract";
+import { NOIC_PUBLIC_URL } from "./brand";
 import { routeAffiliate, type AffiliateDestination, type RoutedLink } from "./affiliate";
 import { isPro, type EntitlementState } from "./entitlement";
 
@@ -34,36 +35,36 @@ export const AD_SLOTS: AdSlotConfig[] = [
 
 export const HOUSE_ADS: AdCreative[] = [
   {
-    id: "house-book-vol1",
+    id: "house-hud-banner",
     slot: "home-hero",
     kicker: "House · NOIC Survival LLC",
-    title: "No One Is Coming · Vol. 1 Bug-In",
-    body: "Stay put when help isn’t coming. 474 pages on water, food, heat, power, and medicine — written to be used by headlamp.",
-    cta: "Open the book page",
-    destination: "noic-book-vol1",
-    campaign: "house-book-vol1",
+    title: "No One Is Coming — Book + Off-Grid App",
+    body: "Real survival manuals, offline maps, Radar, and off-grid mesh comms in one system.",
+    cta: "Explore at noicsurvival.com",
+    destination: "noic-home",
+    campaign: "house-hud-banner",
     accent: "#c9a227",
   },
   {
-    id: "house-app-radar",
+    id: "house-app",
     slot: "ambient-idle",
-    kicker: "House · Android is live",
-    title: "The whole book on your phone",
-    body: "No One Is Coming works with no signal: SOS, First Aid, Fast Cards, and Radar — answers from the book, by voice or keyboard.",
-    cta: "See the app",
+    kicker: "House · NOIC Survival LLC",
+    title: "Stay Ready & Connected Off-Grid",
+    body: "Offline maps, Radar survival guidance, and encrypted Chat & Mesh (online + off-grid Bluetooth/LoRa). Start with Free Basics Mode — no login required.",
+    cta: "Get the App → noicsurvival.com",
     destination: "noic-app",
     campaign: "house-app",
     accent: "#d97706",
   },
   {
-    id: "house-book-vol2",
+    id: "house-book",
     slot: "scan-card",
-    kicker: "House · when you have to leave",
-    title: "Vol. 2 Bug-Out is the other half",
-    body: "Leaving, moving, and getting there. Pair it with a TV that is actually healthy — then pack the go-bag from the checklist.",
-    cta: "Open Vol. 2",
-    destination: "noic-book-vol2",
-    campaign: "house-book-vol2",
+    kicker: "House · NOIC Survival LLC",
+    title: "When the Grid Goes Down, No One Is Coming",
+    body: "Nearly 800 pages of real-world survival, plus 1 year of the off-grid app, Radar, and Atas Dispatch included with the paperback.",
+    cta: "Get the Book → noicsurvival.com",
+    destination: "noic-book",
+    campaign: "house-book",
     accent: "#7a4e1d",
   },
 ];
@@ -106,23 +107,26 @@ export function resolveSlot(
 }
 
 /**
- * Native Sponsored fill with the Summit placement hook.
- * Live JSON from Summit can swap house creatives without changing the slot UI.
+ * Native Sponsored fill. The TV client consumes a PlacementDecision from
+ * TV Playa's backend (never from Summit directly). Family-safe mode forces
+ * contextual / house creatives.
  */
 export function fillNativeSlot(
   slotId: AdSlotId,
   entitlement: EntitlementState,
-  placement: PlacementResponse | null | undefined,
+  decision: PlacementDecision | null | undefined,
   config: AdEngineConfig = DEFAULT_AD_CONFIG,
 ): ResolvedAd | null {
   if (isPro(entitlement)) return null;
-  if (placement?.fill === "empty") return null;
-  if (placement?.creative && (placement.fill === "direct" || placement.fill === "network")) {
-    const summit = placement.creative;
+  if (decision?.fill === "empty") return null;
+  const family = Boolean(decision?.family_safe_mode);
+  const personalized = decision?.fill === "direct" || decision?.fill === "network";
+  if (decision?.creative && personalized && !family) {
+    const summit = decision.creative;
     const creative: AdCreative = {
       id: summit.id,
       slot: slotId,
-      kicker: `${placement.fill === "direct" ? "Direct" : "Network"} · ${summit.advertiser}`,
+      kicker: `${decision.fill === "direct" ? "Direct" : "Network"} · ${summit.advertiser}`,
       title: summit.headline,
       body: summit.body,
       cta: summit.cta,
@@ -136,10 +140,10 @@ export function fillNativeSlot(
         slot: slotId,
         campaign: summit.id,
       }),
-      url: summit.destinationUrl,
+      url: summit.destination_url || NOIC_PUBLIC_URL,
       label: summit.advertiser,
     };
-    return { creative, label: "Sponsored", link };
+    return { creative, label: summit.disclosure_label, link };
   }
   return resolveSlot(slotId, entitlement, config);
 }

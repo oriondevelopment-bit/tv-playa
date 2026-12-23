@@ -8,7 +8,15 @@ import {
   saveConsent,
   saveVoiceMode,
   toggleConsent,
+  type ConsentToggleKey,
 } from "./core/consent";
+import {
+  loadMinimalHud,
+  loadPairing,
+  micSourceBadge,
+  saveMinimalHud,
+  savePairing,
+} from "./core/pairing";
 import {
   createSpeechSynthesisAdapter,
   loadGrokVoice,
@@ -62,12 +70,14 @@ import {
   type TrSubmenu,
 } from "./ui/Hud";
 import {
-  DEMO_HOUSEHOLD_REF,
-  buildPlacementRequest,
-  buildSignedEvent,
-  createLocalSummitStub,
-  type PlacementResponse,
+  DEMO_HOUSEHOLD_ID,
+  buildDisplayEvent,
+  buildPlacementDecideRequest,
+  createTvPlayaBackendStub,
+  toHouseholdConsent,
+  type PlacementDecision,
 } from "./services/summitContract";
+import { GrokVoiceOrb, type VoiceOrbState } from "./ui/GrokVoiceOrb";
 import { AMBIENT_IDLE_MS, HUD_FADE_MS } from "./ui/hud";
 import { Focusable, SpatialRoot } from "./ui/SpatialNav";
 
@@ -101,9 +111,13 @@ export default function App() {
   const [voiceMode, setVoiceMode] = useState(() => loadVoiceMode(store));
   const [menu, setMenu] = useState<HudMenu>(null);
   const [trSubmenu, setTrSubmenu] = useState<TrSubmenu>(null);
-  const [placement, setPlacement] = useState<PlacementResponse | null>(null);
+  const [placement, setPlacement] = useState<PlacementDecision | null>(null);
+  const [minimalHud, setMinimalHud] = useState(() => loadMinimalHud(store));
+  const [pairing, setPairing] = useState(() => loadPairing(store));
+  const [orbState, setOrbState] = useState<VoiceOrbState>("idle");
+  const [orbCaption, setOrbCaption] = useState<string | undefined>();
 
-  const summit = useMemo(() => createLocalSummitStub(), []);
+  const backend = useMemo(() => createTvPlayaBackendStub(), []);
   const voiceAdapter = useMemo(() => createSpeechSynthesisAdapter(), []);
   const canFadeHud = screen === "home" && !launch && !ambient && !hudLocked && !menu;
   const sleepingRef = useRef(false);
@@ -132,7 +146,8 @@ export default function App() {
       setHudSleeping(false);
       return;
     }
-    let fadeTimer = window.setTimeout(() => setHudSleeping(true), HUD_FADE_MS);
+    const initialDelay = minimalHud ? 0 : HUD_FADE_MS;
+    let fadeTimer = window.setTimeout(() => setHudSleeping(true), initialDelay);
     const wake = (event: Event) => {
       const wasSleeping = sleepingRef.current;
       setHudSleeping(false);
@@ -154,18 +169,19 @@ export default function App() {
       window.removeEventListener("pointermove", wake, true);
       window.removeEventListener("mousemove", wake, true);
     };
-  }, [canFadeHud]);
+  }, [canFadeHud, minimalHud]);
 
   useEffect(() => {
-    const request = buildPlacementRequest({
+    const request = buildPlacementDecideRequest({
       slotId: "home-hero",
-      householdRef: DEMO_HOUSEHOLD_REF,
+      householdId: DEMO_HOUSEHOLD_ID,
       deviceClass: platform.id,
       consent,
       parental,
     });
-    void summit.requestPlacement(request).then(setPlacement);
-  }, [consent, parental, summit]);
+    void backend.decidePlacement(request).then(setPlacement);
+    void backend.putConsent(DEMO_HOUSEHOLD_ID, toHouseholdConsent(consent, parental));
+  }, [consent, parental, backend]);
 
   useEffect(() => {
     if (screen !== "home" || launch || hudLocked || menu) {
@@ -261,7 +277,7 @@ export default function App() {
   };
 
   const openAd = (ad: ResolvedAd) => {
-    void summit.reportEvent(buildSignedEvent({ kind: "click", slotId: ad.creative.slot }));
+    void backend.reportDisplayEvent(buildDisplayEvent({ kind: "companion_handoff", slotId: ad.creative.slot }));
     setLaunch({
       ok: true,
       mode: "mock",
@@ -277,14 +293,28 @@ export default function App() {
 
   const previewVoice = (next: GrokVoice) => {
     selectVoice(next);
-    void voiceAdapter.preview(next);
-    void summit.reportEvent(buildSignedEvent({ kind: "voice_preview" }));
+    setOrbState("speaking");
+    setOrbCaption(`${next.name}. Super intelligence, not just AI.`);
+    void voiceAdapter.preview(next).finally(() => {
+      window.setTimeout(() => {
+        setOrbState("idle");
+        setOrbCaption(undefined);
+      }, 1600);
+    });
+    void backend.reportDisplayEvent(buildDisplayEvent({ kind: "voice_engagement" }));
   };
 
-  const updateConsent = (key: "personalizedAds" | "analytics" | "profiling") => {
+  const updateConsent = (key: ConsentToggleKey) => {
     const next = toggleConsent(consent, key);
     setConsent(next);
     saveConsent(store, next);
+  };
+
+  const pairDevice = (source: "phone" | "watch") => {
+    const next = { ...pairing, paired: true, source };
+    setPairing(next);
+    savePairing(store, next);
+    void backend.reportDisplayEvent(buildDisplayEvent({ kind: "qr_displayed" }));
   };
 
   const updateParental = (next: ParentalSettings) => {
@@ -380,6 +410,12 @@ export default function App() {
           voiceMode={voiceMode}
           onSelectVoice={selectVoice}
           onPreviewVoice={previewVoice}
+          pairing={pairing}
+          onPair={pairDevice}
+          onVoiceState={(next, caption) => {
+            setOrbState(next);
+            setOrbCaption(caption);
+          }}
           onUse={() => {
             const next = assistantUsed + 1;
             setAssistantUsed(next);
@@ -454,9 +490,22 @@ export default function App() {
             onSetPlan={(plan) => setPlan(plan)}
             onOpenNanny={() => go("nanny")}
             onOpenVoiceSub={() => setTrSubmenu("voice")}
+            onOpenPair={() => {
+              setTrSubmenu("pair");
+              void backend.reportDisplayEvent(buildDisplayEvent({ kind: "qr_displayed" }));
+            }}
             onSelectVoice={selectVoice}
             onPreviewVoice={previewVoice}
             onBackSub={() => setTrSubmenu(null)}
+            minimalHud={minimalHud}
+            onToggleMinimal={() => {
+              const next = !minimalHud;
+              setMinimalHud(next);
+              saveMinimalHud(store, next);
+              if (next) setHudSleeping(true);
+            }}
+            pairing={pairing}
+            onPair={pairDevice}
           />
           <HudBottomLeft
             items={hydrated}
@@ -466,19 +515,21 @@ export default function App() {
             onOpenTitle={openTitle}
             onOpenContinue={() => go("continue")}
           />
-          <HudBottomRight
-            entitlement={entitlement}
-            voice={voice}
-            placement={placement}
-            onAssistant={() => go("assistant")}
-            onOpenAd={openAd}
-          />
+          <HudBottomRight entitlement={entitlement} voice={voice} placement={placement} onOpenAd={openAd} />
           {legend && !hudAsleep ? (
             <div className="legend">
               Arrows move · Enter selects · Esc collapses menus · HUD fades in 6s · PIN 0000
             </div>
           ) : null}
         </div>
+        <GrokVoiceOrb
+          voice={voice}
+          state={orbState}
+          micBadge={micSourceBadge(pairing)}
+          caption={orbCaption}
+          compact={hudAsleep}
+          onActivate={() => go("assistant")}
+        />
         {overlay ? (
           <div className="hud-drawer-root">
             <div className="hud-drawer" data-nav-trap="true">

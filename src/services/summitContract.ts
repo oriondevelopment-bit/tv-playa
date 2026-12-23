@@ -5,49 +5,55 @@ import { isWithinQuietHours } from "../core/parental";
 import type { PlatformId } from "../platforms/types";
 
 /**
- * Open-core seam for NOIC Survival LLC + Summit.
+ * Exact Summit JSON contract (open-core).
  *
- * This public repo owns the TV client and native Sponsored slots.
- * Summit's private cloud owns bidding, profiling, fraud, and OEM APIs.
- * These four hooks are privacy-first: no names, emails, DUID, or raw
- * watch-history titles leave the device. Live JSON can drop in by matching
- * the `schema` field on each payload.
+ * Architecture rule: the public TV client NEVER calls Summit.
+ * Only TV Playa's closed-source backend calls Summit server-to-server
+ * with HMAC headers `X-Summit-Key` + `X-Summit-Signature`.
+ * Zero Summit secrets belong in this repository.
  */
 
-export const SUMMIT_SCHEMAS = {
-  placementRequest: "tvplaya.summit.placement.request.v1",
-  placementResponse: "tvplaya.summit.placement.response.v1",
-  consentFlags: "tvplaya.summit.consent.v1",
-  event: "tvplaya.summit.event.v1",
-  taste: "tvplaya.summit.taste.v1",
+export const SUMMIT_HMAC_HEADERS = {
+  key: "X-Summit-Key",
+  signature: "X-Summit-Signature",
 } as const;
 
-export type HouseholdRef = string;
+export const SUMMIT_PLACEMENT_TTL_SEC = 600;
+
+export const SUMMIT_ENDPOINTS = {
+  placementsDecide: "POST /api/v1/tvplaya/placements/decide",
+  householdConsent: "PUT /api/v1/tvplaya/households/{household_id}/consent",
+  events: "POST /api/v1/tvplaya/events",
+  tasteSummary: "POST /api/v1/tvplaya/households/{household_id}/taste-summary",
+} as const;
+
+export const DEMO_HOUSEHOLD_ID = "hh_tvplaya_local";
+/** @deprecated Use DEMO_HOUSEHOLD_ID. */
+export const DEMO_HOUSEHOLD_REF = DEMO_HOUSEHOLD_ID;
+
+export type HouseholdId = string;
 
 export interface NannySafetyFlags {
-  kidsProfile: boolean;
-  quietHoursActive: boolean;
-  ratingCeiling: string;
-  suppressSponsored: boolean;
+  nanny_mode_active: boolean;
+  kids_profile: boolean;
+  coppa_restricted: boolean;
+  quiet_hours_active: boolean;
+  rating_ceiling: string;
 }
 
-export interface ConsentFlags {
-  schema: typeof SUMMIT_SCHEMAS.consentFlags;
-  personalizedAds: boolean;
-  analytics: boolean;
-  profiling: boolean;
-  updatedAt: string;
+export function familySafeRequired(flags: Pick<NannySafetyFlags, "nanny_mode_active" | "kids_profile" | "coppa_restricted">): boolean {
+  return flags.nanny_mode_active || flags.kids_profile || flags.coppa_restricted;
 }
 
-export interface PlacementRequest {
-  schema: typeof SUMMIT_SCHEMAS.placementRequest;
-  requestId: string;
-  slotId: AdSlotId;
-  householdRef: HouseholdRef;
-  deviceClass: PlatformId;
-  consent: ConsentFlags;
-  nanny: NannySafetyFlags;
+export interface PlacementDecideRequest {
+  household_id: HouseholdId;
+  slot_id: AdSlotId;
+  device_class: PlatformId;
   locale: string;
+  nanny_mode_active: boolean;
+  kids_profile: boolean;
+  coppa_restricted: boolean;
+  personalized_ads_opt_in: boolean;
 }
 
 export interface SummitCreative {
@@ -55,135 +61,218 @@ export interface SummitCreative {
   headline: string;
   body: string;
   cta: string;
-  destinationUrl: string;
+  destination_url: string;
   advertiser: string;
-  durationMs: number;
+  disclosure_label: "Sponsored";
+  tracking_url: string;
+  viewability_rule: string;
+  duration_ms: number;
 }
 
-export interface PlacementResponse {
-  schema: typeof SUMMIT_SCHEMAS.placementResponse;
-  requestId: string;
-  fill: "house" | "direct" | "network" | "empty";
+export type PlacementFill = "house" | "direct" | "network" | "contextual" | "empty";
+
+export interface PlacementDecision {
+  decision_id: string;
+  placement_token: string;
+  ttl_sec: typeof SUMMIT_PLACEMENT_TTL_SEC;
+  fill: PlacementFill;
+  family_safe_mode: boolean;
   creative: SummitCreative | null;
 }
 
-export type SummitEventKind = "impression" | "click" | "dismiss" | "resume" | "hud_open" | "voice_preview";
+/** @deprecated Use PlacementDecision — kept as a name alias for older call sites. */
+export type PlacementResponse = PlacementDecision;
 
-export interface SignedEventTelemetry {
-  schema: typeof SUMMIT_SCHEMAS.event;
-  eventId: string;
-  kind: SummitEventKind;
-  slotId?: AdSlotId;
-  occurredAt: string;
-  /** Device-side placeholder; Summit's client signs before ingest. */
-  signature: string;
+export interface HouseholdConsentPayload {
+  consent_version: number;
+  personalized_ads_opt_in: boolean;
+  taste_profiling_opt_in: boolean;
+  demographics_opt_in: boolean;
+  coarse_location_opt_in: boolean;
+  nanny_mode_active: boolean;
+  kids_profile: boolean;
+  coppa_restricted: boolean;
+  updated_at: string;
 }
 
-export interface AggregatedTasteSummary {
-  schema: typeof SUMMIT_SCHEMAS.taste;
-  windowDays: number;
-  householdRef: HouseholdRef;
-  topGenres: { genre: string; weight: number }[];
+export type ClientDisplayEventKind =
+  | "impression"
+  | "viewable_impression"
+  | "dismiss"
+  | "voice_engagement"
+  | "qr_displayed"
+  | "companion_handoff";
+
+export type ServerConfirmedEventKind = "qr_scan" | "affiliate_click" | "iap_convert";
+
+export const CLIENT_DISPLAY_EVENTS: ClientDisplayEventKind[] = [
+  "impression",
+  "viewable_impression",
+  "dismiss",
+  "voice_engagement",
+  "qr_displayed",
+  "companion_handoff",
+];
+
+export const SERVER_CONFIRMED_EVENTS: ServerConfirmedEventKind[] = ["qr_scan", "affiliate_click", "iap_convert"];
+
+export interface ClientDisplayEvent {
+  event_id: string;
+  kind: ClientDisplayEventKind;
+  household_id: HouseholdId;
+  slot_id?: AdSlotId;
+  decision_id?: string;
+  occurred_at: string;
 }
 
-export interface SummitHooks {
-  requestPlacement(request: PlacementRequest): Promise<PlacementResponse>;
-  reportEvent(event: SignedEventTelemetry): Promise<void>;
-  submitTaste(summary: AggregatedTasteSummary): Promise<void>;
+export interface TasteSummaryPayload {
+  household_id: HouseholdId;
+  window_days: number;
+  genre_affinities: Record<string, number>;
+  daypart_weights: Record<string, number>;
+  active_platforms: PlatformId[];
+  opt_in_demographics?: { age_bracket?: string; region?: string };
 }
 
-export function toConsentFlags(consent: ConsentState): ConsentFlags {
-  return {
-    schema: SUMMIT_SCHEMAS.consentFlags,
-    personalizedAds: consent.personalizedAds,
-    analytics: consent.analytics,
-    profiling: consent.profiling,
-    updatedAt: consent.updatedAt,
-  };
+/**
+ * Client-facing TV Playa backend. This is NOT a Summit SDK.
+ * The closed-source backend translates these into HMAC-signed Summit calls.
+ */
+export interface TvPlayaBackend {
+  decidePlacement(request: PlacementDecideRequest): Promise<PlacementDecision>;
+  putConsent(householdId: HouseholdId, consent: HouseholdConsentPayload): Promise<void>;
+  reportDisplayEvent(event: ClientDisplayEvent): Promise<void>;
+}
+
+export function isClientDisplayEvent(kind: string): kind is ClientDisplayEventKind {
+  return (CLIENT_DISPLAY_EVENTS as string[]).includes(kind);
+}
+
+export function isServerConfirmedEvent(kind: string): kind is ServerConfirmedEventKind {
+  return (SERVER_CONFIRMED_EVENTS as string[]).includes(kind);
+}
+
+export function assertClientEventAllowed(kind: string): asserts kind is ClientDisplayEventKind {
+  if (isServerConfirmedEvent(kind)) {
+    throw new Error(`${kind} is billable and must be confirmed server-side — the TV client must not emit it`);
+  }
+  if (!isClientDisplayEvent(kind)) {
+    throw new Error(`Unknown display event: ${kind}`);
+  }
 }
 
 export function toNannySafetyFlags(parental: ParentalSettings, now = new Date()): NannySafetyFlags {
   const quiet = isWithinQuietHours(parental.quietHours, now);
+  const kids = parental.ratingCeiling === "TV-Y" || parental.ratingCeiling === "TV-G";
   return {
-    kidsProfile: parental.ratingCeiling === "TV-Y" || parental.ratingCeiling === "TV-G",
-    quietHoursActive: quiet,
-    ratingCeiling: parental.ratingCeiling,
-    suppressSponsored: quiet,
+    nanny_mode_active: quiet || kids,
+    kids_profile: kids,
+    coppa_restricted: kids,
+    quiet_hours_active: quiet,
+    rating_ceiling: parental.ratingCeiling,
   };
 }
 
-export function buildPlacementRequest(input: {
+export function toHouseholdConsent(
+  consent: ConsentState,
+  parental: ParentalSettings,
+  now = new Date(),
+): HouseholdConsentPayload {
+  const nanny = toNannySafetyFlags(parental, now);
+  return {
+    consent_version: consent.version,
+    personalized_ads_opt_in: consent.personalizedAds,
+    taste_profiling_opt_in: consent.tasteProfiling,
+    demographics_opt_in: consent.demographics,
+    coarse_location_opt_in: consent.coarseLocation,
+    nanny_mode_active: nanny.nanny_mode_active,
+    kids_profile: nanny.kids_profile,
+    coppa_restricted: nanny.coppa_restricted,
+    updated_at: consent.updatedAt,
+  };
+}
+
+export function buildPlacementDecideRequest(input: {
   slotId: AdSlotId;
-  householdRef: HouseholdRef;
+  householdId?: HouseholdId;
   deviceClass: PlatformId;
   consent: ConsentState;
   parental: ParentalSettings;
-  requestId?: string;
   now?: Date;
-}): PlacementRequest {
+}): PlacementDecideRequest {
+  const nanny = toNannySafetyFlags(input.parental, input.now);
   return {
-    schema: SUMMIT_SCHEMAS.placementRequest,
-    requestId: input.requestId ?? `plc-${input.slotId}-${input.now?.getTime() ?? Date.now()}`,
-    slotId: input.slotId,
-    householdRef: input.householdRef,
-    deviceClass: input.deviceClass,
-    consent: toConsentFlags(input.consent),
-    nanny: toNannySafetyFlags(input.parental, input.now),
+    household_id: input.householdId ?? DEMO_HOUSEHOLD_ID,
+    slot_id: input.slotId,
+    device_class: input.deviceClass,
     locale: "en-US",
+    nanny_mode_active: nanny.nanny_mode_active,
+    kids_profile: nanny.kids_profile,
+    coppa_restricted: nanny.coppa_restricted,
+    personalized_ads_opt_in: input.consent.personalizedAds,
   };
 }
 
-export function buildSignedEvent(input: {
-  kind: SummitEventKind;
+export function buildDisplayEvent(input: {
+  kind: ClientDisplayEventKind;
+  householdId?: HouseholdId;
   slotId?: AdSlotId;
+  decisionId?: string;
   eventId?: string;
   occurredAt?: string;
-}): SignedEventTelemetry {
-  const occurredAt = input.occurredAt ?? new Date().toISOString();
-  const eventId = input.eventId ?? `evt-${input.kind}-${occurredAt}`;
+}): ClientDisplayEvent {
+  assertClientEventAllowed(input.kind);
+  const occurred_at = input.occurredAt ?? new Date().toISOString();
   return {
-    schema: SUMMIT_SCHEMAS.event,
-    eventId,
+    event_id: input.eventId ?? `evt-${input.kind}-${occurred_at}`,
     kind: input.kind,
-    slotId: input.slotId,
-    occurredAt,
-    signature: `pending:${eventId}`,
+    household_id: input.householdId ?? DEMO_HOUSEHOLD_ID,
+    slot_id: input.slotId,
+    decision_id: input.decisionId,
+    occurred_at,
   };
 }
 
 export function buildTasteSummary(input: {
-  householdRef: HouseholdRef;
-  genreWeights: Record<string, number>;
+  householdId?: HouseholdId;
+  genreAffinities: Record<string, number>;
+  daypartWeights?: Record<string, number>;
+  activePlatforms?: PlatformId[];
   windowDays?: number;
-}): AggregatedTasteSummary {
-  const topGenres = Object.entries(input.genreWeights)
-    .map(([genre, weight]) => ({ genre, weight }))
-    .sort((a, b) => b.weight - a.weight)
-    .slice(0, 5);
+  optInDemographics?: TasteSummaryPayload["opt_in_demographics"];
+}): TasteSummaryPayload {
   return {
-    schema: SUMMIT_SCHEMAS.taste,
-    windowDays: input.windowDays ?? 14,
-    householdRef: input.householdRef,
-    topGenres,
+    household_id: input.householdId ?? DEMO_HOUSEHOLD_ID,
+    window_days: input.windowDays ?? 14,
+    genre_affinities: input.genreAffinities,
+    daypart_weights: input.daypartWeights ?? { daytime: 0.4, primetime: 0.6 },
+    active_platforms: input.activePlatforms ?? ["tizen"],
+    opt_in_demographics: input.optInDemographics,
   };
 }
 
-/** Local stub: always house-fill so the public client works without Summit. */
-export function createLocalSummitStub(): SummitHooks {
+/** Local TV Playa backend stub. Does not contact Summit and holds no HMAC secrets. */
+export function createTvPlayaBackendStub(): TvPlayaBackend {
   return {
-    async requestPlacement(request) {
-      if (request.nanny.suppressSponsored) {
-        return { schema: SUMMIT_SCHEMAS.placementResponse, requestId: request.requestId, fill: "empty", creative: null };
-      }
-      return { schema: SUMMIT_SCHEMAS.placementResponse, requestId: request.requestId, fill: "house", creative: null };
+    async decidePlacement(request) {
+      const family = familySafeRequired(request);
+      return {
+        decision_id: `dec-${request.slot_id}-${request.household_id}`,
+        placement_token: `tok-${request.slot_id}`,
+        ttl_sec: SUMMIT_PLACEMENT_TTL_SEC,
+        fill: family ? "contextual" : "house",
+        family_safe_mode: family,
+        creative: null,
+      };
     },
-    async reportEvent() {
-      /* Summit ingest is private. */
+    async putConsent() {
+      /* Closed-source backend forwards HMAC-signed PUT to Summit. */
     },
-    async submitTaste() {
-      /* Summit ingest is private. */
+    async reportDisplayEvent(event) {
+      assertClientEventAllowed(event.kind);
     },
   };
 }
 
-export const DEMO_HOUSEHOLD_REF = "hh_tvplaya_local";
+/** @deprecated Use createTvPlayaBackendStub. */
+export const createLocalSummitStub = createTvPlayaBackendStub;

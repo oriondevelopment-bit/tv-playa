@@ -16,7 +16,12 @@ Every paid impression in the product is a first-party component labeled **Sponso
 | Four privacy-first hook interfaces (`src/services/summitContract.ts`) | Fraud / verification layer |
 | Consent & Nanny flags collected on-device | Streamer / OEM licensing APIs |
 
-The public client asks Summit for a **Placement Request** (slot, household ref, device class, consent, nanny safety flags). It reports **Signed Event Telemetry** (impression / click / dismiss) and an **Aggregated Taste Summary** (genre weights, no titles). Live Summit JSON replaces the local house-fill stub by matching `schema` versions. Quiet-hours and kids-profile flags travel with every request so Summit never fills unsafely.
+The public client talks **only** to TV Playa’s closed-source backend. That backend calls Summit with HMAC `X-Summit-Key` + `X-Summit-Signature`:
+
+1. `POST /api/v1/tvplaya/placements/decide` — `decision_id`, 10-minute `placement_token`, `ttl_sec: 600`, Sponsored creative + `tracking_url` + `viewability_rule`. Hard family-safe mode when `nanny_mode_active || kids_profile || coppa_restricted`.
+2. `PUT /api/v1/tvplaya/households/{household_id}/consent` — versioned opt-ins + nanny/kids/COPPA flags.
+3. `POST /api/v1/tvplaya/events` — client display events only (`impression`, `viewable_impression`, `dismiss`, `voice_engagement`, `qr_displayed`, `companion_handoff`). Billable `qr_scan`, `affiliate_click`, and `iap_convert` are confirmed server-side.
+4. `POST /api/v1/tvplaya/households/{household_id}/taste-summary` — backend-to-backend genre affinities, daypart weights, active platforms; optional demographics only when opted in; zero PII.
 
 Official ownership remains **NOIC Survival LLC**. Grok AI / xAI (SpaceX AI in positioning copy only) is the intelligence co-brand on the assistant, not a rights holder of TV Playa.
 
@@ -72,16 +77,13 @@ Config-driven slots render **only** in TV Playa chrome:
 
 | Slot id | Surface | Default creative |
 |---|---|---|
-| `home-hero` | Home hero, beside Continue Watching | NOIC Survival book (Vol. 1 Bug-In / set) |
-| `ambient-idle` | Idle / ambient card after inactivity | NOIC Survival app (offline book + Radar) |
-| `scan-card` | Health / optimization scan | NOIC Survival Vol. 2 Bug-Out |
+| `home-hero` | Ultra-compact HUD banner | *No One Is Coming — Book + Off-Grid App* |
+| `ambient-idle` | Idle / ambient card after inactivity | *Stay Ready & Connected Off-Grid* (app) |
+| `scan-card` | Health / optimization scan | *When the Grid Goes Down, No One Is Coming* (book) |
 
-Defaults are **house ads** for:
+Defaults are **house ads** for NOIC Survival LLC at [noicsurvival.com](https://noicsurvival.com): paperback + 1 year of the off-grid app / Radar / Atas Dispatch included with the book; Free Basics Mode on the app (no login). Copy never uses Sidera, “military-grade”, “unbreakable”, “quantum-proof”, “certified”, “Base Camp”, or “Apple coming soon”.
 
-- *No One Is Coming* paperbacks (Vol. 1 Bug-In, Vol. 2 Bug-Out, the set) at [nooneiscoming.us](https://nooneiscoming.us)
-- The **No One Is Coming** Android app (whole book offline, SOS, First Aid, Radar)
-
-Slots are swappable, in this order of fill (`fillNativeSlot` + Summit `PlacementResponse`):
+Slots are swappable, in this order of fill (`fillNativeSlot` + `PlacementDecision` from TV Playa’s backend):
 
 1. Direct sponsor creative (IO / insertion order) — `fill: "direct"`
 2. CTV / living-room ad network payload (when a partner is contracted) — `fill: "network"`

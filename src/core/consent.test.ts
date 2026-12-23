@@ -6,13 +6,15 @@ describe("privacy consent", () => {
   it("defaults to opted-out and persists toggles", () => {
     const store = new MemoryStore();
     expect(loadConsent(store)).toMatchObject({
+      version: 1,
       personalizedAds: false,
-      analytics: false,
-      profiling: false,
+      tasteProfiling: false,
+      demographics: false,
+      coarseLocation: false,
     });
-    const next = toggleConsent(DEFAULT_CONSENT, "analytics", "2026-12-23T00:00:00.000Z");
-    expect(next.analytics).toBe(true);
+    const next = toggleConsent(DEFAULT_CONSENT, "tasteProfiling", "2026-12-23T00:00:00.000Z");
+    expect(next.tasteProfiling).toBe(true);
     saveConsent(store, next);
-    expect(loadConsent(store).analytics).toBe(true);
+    expect(loadConsent(store).tasteProfiling).toBe(true);
   });
 });

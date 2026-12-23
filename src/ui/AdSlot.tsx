@@ -24,7 +24,7 @@ export function AdSlot({
       <span className="sponsored-pill">{ad.label}</span>
       {compact ? null : <p className="kicker">{ad.creative.kicker}</p>}
       <h2>{ad.creative.title}</h2>
-      {compact ? null : <p className="lede">{ad.creative.body}</p>}
+      <p className={compact ? "ad-compact-body" : "lede"}>{ad.creative.body}</p>
       <span className="btn primary">{ad.creative.cta}</span>
     </Focusable>
   );
