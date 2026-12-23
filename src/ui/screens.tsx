@@ -33,58 +33,6 @@ import { AdSlot } from "./AdSlot";
 import { PinPad } from "./PinPad";
 import { Focusable, PosterArt } from "./SpatialNav";
 
-export function HomeScreen({
-  continueWatching,
-  entitlement,
-  recommendations,
-  onResume,
-  onOpenTitle,
-  onOpenAd,
-}: {
-  continueWatching: HydratedContinue[];
-  entitlement: EntitlementState;
-  recommendations: Title[];
-  onResume: (title: Title) => void;
-  onOpenTitle: (title: Title) => void;
-  onOpenAd: (ad: ResolvedAd) => void;
-}) {
-  const hero = continueWatching[0];
-  const ad = resolveSlot("home-hero", entitlement);
-  return (
-    <div>
-      <div className={ad ? "hero-grid" : "hero-grid solo"}>
-        <section className="panel">
-          <p className="kicker">Continue watching</p>
-          {hero ? (
-            <>
-              <h1>{hero.title.name}</h1>
-              <p className="lede">
-                {hero.episodeLabel} · {hero.minutesLeft} min left · {appName(hero.title.app)}
-              </p>
-              <div className="progress">
-                <span style={{ width: `${Math.round(hero.progress * 100)}%` }} />
-              </div>
-              <div className="row-actions">
-                <Focusable navId="home-resume" preferred className="btn primary" onClick={() => onResume(hero.title)}>
-                  {launchLabel(hero.title)}
-                </Focusable>
-                <Focusable navId="home-details" className="btn" onClick={() => onOpenTitle(hero.title)}>
-                  Details
-                </Focusable>
-              </div>
-            </>
-          ) : (
-            <h1>Nothing in progress. Discover something.</h1>
-          )}
-        </section>
-        {ad ? <AdSlot ad={ad} navId="home-ad" onActivate={onOpenAd} /> : null}
-      </div>
-      <Rail title="Still on this TV" items={continueWatching.map((item) => item.title)} onOpen={onOpenTitle} />
-      <Rail title="Because this room watches drama & family" items={recommendations} onOpen={onOpenTitle} />
-    </div>
-  );
-}
-
 export function DiscoverScreen({
   settings,
   watchedIds,
@@ -103,11 +51,11 @@ export function DiscoverScreen({
       <h1>What this room actually finishes</h1>
       <p className="lede">Personalized from Continue Watching, then filtered by Nanny rules.</p>
       <div className="chips">
-        <Focusable navId="genre-all" preferred={genre === "all"} className="chip" onClick={() => setGenre("all")}>
+        <Focusable navId="disc-genre-all" preferred={genre === "all"} className="chip" onClick={() => setGenre("all")}>
           For you
         </Focusable>
         {GENRES.map((item) => (
-          <Focusable key={item.id} navId={`genre-${item.id}`} className="chip" onClick={() => setGenre(item.id)}>
+          <Focusable key={item.id} navId={`disc-genre-${item.id}`} className="chip" onClick={() => setGenre(item.id)}>
             {item.label}
           </Focusable>
         ))}
@@ -630,30 +578,6 @@ export function TitleScreen({
         )}
       </section>
     </div>
-  );
-}
-
-function Rail({
-  title,
-  items,
-  onOpen,
-}: {
-  title: string;
-  items: Title[];
-  onOpen: (title: Title) => void;
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section>
-      <div className="section-head">
-        <h2>{title}</h2>
-      </div>
-      <div className="rail-row">
-        {items.map((item) => (
-          <TitlePoster key={item.id} title={item} navId={`rail-${title}-${item.id}`} onOpen={onOpen} />
-        ))}
-      </div>
-    </section>
   );
 }
 

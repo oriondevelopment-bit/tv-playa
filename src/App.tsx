@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ResolvedAd } from "./core/ads";
 import { ASSISTANT_USAGE_KEY } from "./core/assistant";
-import { recommendFor, titleById, type Title } from "./core/catalog";
+import { titleById, type GenreId, type Title } from "./core/catalog";
 import {
   hydrateContinue,
   loadContinueWatching,
@@ -23,7 +23,7 @@ import {
   type AlertPreview,
 } from "./core/activity";
 import { hygieneFindings } from "./core/health";
-import { filterTitles, loadParental, pinMatches, saveParental, type ParentalSettings } from "./core/parental";
+import { loadParental, pinMatches, saveParental, type ParentalSettings } from "./core/parental";
 import { createBrowserStore, readJson, writeJson } from "./core/storage";
 import { getPlatform, type AppLaunchResult } from "./platforms";
 import {
@@ -31,7 +31,6 @@ import {
   ContinueScreen,
   DiscoverScreen,
   HealthScreen,
-  HomeScreen,
   IdleOverlay,
   LaunchModal,
   NannyScreen,
@@ -39,28 +38,17 @@ import {
   TitleScreen,
   filteredContinue,
 } from "./ui/screens";
+import { CinemaStage, HudBottomLeft, HudBottomRight, HudTopLeft, HudTopRight, type OverlayId } from "./ui/Hud";
+import { AMBIENT_IDLE_MS, HUD_FADE_MS } from "./ui/hud";
 import { Focusable, SpatialRoot } from "./ui/SpatialNav";
 
-const NAV: { id: ScreenId; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "discover", label: "Discover" },
-  { id: "continue", label: "Continue" },
-  { id: "health", label: "Health" },
-  { id: "nanny", label: "Nanny" },
-  { id: "assistant", label: "Assistant" },
-  { id: "pro", label: "Pro" },
-];
-
-type ScreenId = "home" | "discover" | "continue" | "health" | "nanny" | "assistant" | "pro" | "title";
-
-const IDLE_MS = 30_000;
 const store = createBrowserStore();
 const platform = getPlatform();
 
 export default function App() {
-  const [screen, setScreen] = useState<ScreenId>("home");
-  const [history, setHistory] = useState<ScreenId[]>([]);
+  const [screen, setScreen] = useState<OverlayId>("home");
   const [selectedTitle, setSelectedTitle] = useState<Title | null>(null);
+  const [genre, setGenre] = useState<GenreId | "all">("all");
   const [entitlement, setEntitlement] = useState(() => loadEntitlement(store));
   const [parental, setParental] = useState(() => loadParental(store));
   const [continueItems, setContinueItems] = useState(() => loadContinueWatching(store));
@@ -68,7 +56,9 @@ export default function App() {
   const [assistantUsed, setAssistantUsed] = useState(() => Number(readJson(store, ASSISTANT_USAGE_KEY, 0)));
   const [nannyUnlocked, setNannyUnlocked] = useState(false);
   const [pinError, setPinError] = useState<string | undefined>();
-  const [idle, setIdle] = useState(false);
+  const [ambient, setAmbient] = useState(false);
+  const [hudSleeping, setHudSleeping] = useState(false);
+  const [hudLocked, setHudLocked] = useState(false);
   const [legend, setLegend] = useState(true);
   const [launch, setLaunch] = useState<AppLaunchResult | null>(null);
   const [lastAlert, setLastAlert] = useState<AlertPreview | null>(null);
@@ -78,12 +68,12 @@ export default function App() {
   const [findings, setFindings] = useState(hygieneFindings({ unknownApps: 1, lastScanHours: 5, developerMode: true, autoUpdate: true }));
   const [scanning, setScanning] = useState(false);
 
+  const canFadeHud = screen === "home" && !launch && !ambient && !hudLocked;
+  const sleepingRef = useRef(false);
+  sleepingRef.current = hudSleeping && canFadeHud;
+
   const hydrated = useMemo(() => filteredContinue(hydrateContinue(continueItems), parental), [continueItems, parental]);
   const watchedIds = hydrated.map((item) => item.title.id);
-  const recommendations = useMemo(
-    () => filterTitles(recommendFor(watchedIds, 8), parental),
-    [watchedIds, parental],
-  );
 
   useEffect(() => {
     platform.registerRemoteKeys();
@@ -101,11 +91,44 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let timer = window.setTimeout(() => setIdle(true), IDLE_MS);
+    if (!canFadeHud) {
+      setHudSleeping(false);
+      return;
+    }
+    let fadeTimer = window.setTimeout(() => setHudSleeping(true), HUD_FADE_MS);
+    const wake = (event: Event) => {
+      const wasSleeping = sleepingRef.current;
+      setHudSleeping(false);
+      window.clearTimeout(fadeTimer);
+      fadeTimer = window.setTimeout(() => setHudSleeping(true), HUD_FADE_MS);
+      if (wasSleeping && event instanceof KeyboardEvent && event.key.startsWith("Arrow")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener("keydown", wake, true);
+    window.addEventListener("pointerdown", wake, true);
+    window.addEventListener("pointermove", wake, true);
+    window.addEventListener("mousemove", wake, true);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.removeEventListener("keydown", wake, true);
+      window.removeEventListener("pointerdown", wake, true);
+      window.removeEventListener("pointermove", wake, true);
+      window.removeEventListener("mousemove", wake, true);
+    };
+  }, [canFadeHud]);
+
+  useEffect(() => {
+    if (screen !== "home" || launch || hudLocked) {
+      setAmbient(false);
+      return;
+    }
+    let timer = window.setTimeout(() => setAmbient(true), AMBIENT_IDLE_MS);
     const bump = () => {
-      setIdle(false);
+      setAmbient(false);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setIdle(true), IDLE_MS);
+      timer = window.setTimeout(() => setAmbient(true), AMBIENT_IDLE_MS);
     };
     window.addEventListener("keydown", bump);
     window.addEventListener("pointerdown", bump);
@@ -114,7 +137,7 @@ export default function App() {
       window.removeEventListener("keydown", bump);
       window.removeEventListener("pointerdown", bump);
     };
-  }, []);
+  }, [screen, launch, hudLocked]);
 
   useEffect(() => {
     const onHelp = (event: KeyboardEvent) => {
@@ -126,29 +149,23 @@ export default function App() {
     return () => window.removeEventListener("keydown", onHelp);
   }, []);
 
-  const go = useCallback((next: ScreenId) => {
-    setHistory((current) => [...current, screen]);
+  const go = useCallback((next: OverlayId) => {
     setScreen(next);
+    setHudSleeping(false);
     if (next !== "nanny") setNannyUnlocked(false);
-  }, [screen]);
+  }, []);
 
   const back = useCallback(() => {
-    if (idle) {
-      setIdle(false);
-      return;
-    }
     if (launch) {
       setLaunch(null);
       return;
     }
-    if (nannyUnlocked && screen === "nanny") {
-      setNannyUnlocked(false);
+    if (ambient) {
+      setAmbient(false);
       return;
     }
-    const prev = history[history.length - 1];
-    if (prev) {
-      setHistory((current) => current.slice(0, -1));
-      setScreen(prev);
+    if (nannyUnlocked && screen === "nanny") {
+      setNannyUnlocked(false);
       return;
     }
     if (screen !== "home") {
@@ -156,7 +173,7 @@ export default function App() {
       return;
     }
     platform.exitApp();
-  }, [history, idle, launch, nannyUnlocked, screen]);
+  }, [ambient, launch, nannyUnlocked, screen]);
 
   const openTitle = (title: Title) => {
     setSelectedTitle(title);
@@ -227,7 +244,7 @@ export default function App() {
     saveActivity(store, nextActivity);
   };
 
-  const stage = (() => {
+  const overlay = (() => {
     if (screen === "discover") {
       return <DiscoverScreen settings={parental} watchedIds={watchedIds} onOpenTitle={openTitle} />;
     }
@@ -237,7 +254,7 @@ export default function App() {
     if (screen === "health") {
       if (!diagnostics || !storage || !network) {
         return (
-          <section className="panel">
+          <section>
             <h1>Reading Tizen telemetry…</h1>
           </section>
         );
@@ -305,51 +322,59 @@ export default function App() {
         />
       );
     }
-    return (
-      <HomeScreen
-        continueWatching={hydrated}
-        entitlement={entitlement}
-        recommendations={recommendations}
-        onResume={resume}
-        onOpenTitle={openTitle}
-        onOpenAd={openAd}
-      />
-    );
+    return null;
   })();
 
+  const hudAsleep = canFadeHud && hudSleeping;
+
   return (
-    <SpatialRoot resetKey={`${screen}-${idle}-${Boolean(launch)}-${nannyUnlocked}`} onBack={back} onExit={() => platform.exitApp()}>
-      <div className="app-shell">
-        <nav className="rail" aria-label="Main">
-          <p className="wordmark">
-            TV <span>Playa</span>
-          </p>
-          <p className="eyebrow">{platform.name}</p>
-          {NAV.map((item) => (
-            <Focusable
-              key={item.id}
-              navId={`nav-${item.id}`}
-              scope="rail"
-              className="rail-btn"
-              aria-current={screen === item.id ? "page" : undefined}
-              onClick={() => {
-                setScreen(item.id);
-                setHistory([]);
-                if (item.id !== "nanny") setNannyUnlocked(false);
-              }}
-            >
-              {item.label}
-            </Focusable>
-          ))}
-        </nav>
-        <main className="stage">{stage}</main>
-      </div>
-      {legend ? (
-        <div className="legend">
-          Arrows move · Enter selects · Esc/Backspace/Return backs · ? hides this legend · PIN 0000
+    <SpatialRoot
+      resetKey={`${screen}-${ambient}-${Boolean(launch)}-${nannyUnlocked}-${hudAsleep}`}
+      onBack={back}
+      onExit={() => platform.exitApp()}
+    >
+      <div className="cinema" data-hud={hudAsleep ? "sleeping" : "awake"}>
+        <CinemaStage hero={hydrated[0]} />
+        <div
+          className={`hud-layer ${hudAsleep ? "is-sleeping" : ""}`}
+          data-testid="hud-cluster"
+          data-hud-sleep={hudAsleep ? "true" : undefined}
+        >
+          <HudTopLeft platformName={platform.name} screen={screen === "title" ? "home" : screen} onNav={go} />
+          <HudTopRight
+            entitlement={entitlement}
+            parental={parental}
+            findings={findings}
+            locked={hudLocked}
+            onToggleLock={() => setHudLocked((value) => !value)}
+          />
+          <HudBottomLeft
+            items={hydrated}
+            genre={genre}
+            onGenre={setGenre}
+            onResume={resume}
+            onOpenTitle={openTitle}
+            onOpenContinue={() => go("continue")}
+          />
+          <HudBottomRight entitlement={entitlement} onAssistant={() => go("assistant")} onOpenAd={openAd} />
+          {legend && !hudAsleep ? (
+            <div className="legend">
+              Arrows move · Enter selects · Esc collapses HUD panels · HUD fades in 6s · PIN 0000
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {idle ? <IdleOverlay entitlement={entitlement} onDismiss={() => setIdle(false)} onOpenAd={openAd} /> : null}
+        {overlay ? (
+          <div className="hud-drawer-root">
+            <div className="hud-drawer" data-nav-trap="true">
+              <Focusable navId="drawer-close" className="hud-mini drawer-close" onClick={back}>
+                Close
+              </Focusable>
+              {overlay}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      {ambient ? <IdleOverlay entitlement={entitlement} onDismiss={() => setAmbient(false)} onOpenAd={openAd} /> : null}
       {launch ? (
         <LaunchModal message={launch.message} target={launch.target} onClose={() => setLaunch(null)} />
       ) : null}

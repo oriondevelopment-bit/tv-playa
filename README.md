@@ -4,7 +4,7 @@
 
 TV Playa loads onto a smart TV as an app — **Samsung Tizen first** — and extends to phones and watches. It helps people find something worth watching across Prime Video, Netflix, Hulu, Apple TV, Angel Studios, and other apps, keeps the TV healthy, looks after the kids, and acts as a living-room admin assistant.
 
-This repository now contains a **testable Samsung Tizen TV Web App MVP** that also runs in a desktop browser with arrow-key remote emulation.
+This repository now contains a **testable Samsung Tizen TV Web App MVP** that also runs in a desktop browser with arrow-key remote emulation. The living-room UI is a **gamer-style HUD**: a wide-open cinema stage with translucent corner clusters (not a wall-to-wall dashboard).
 
 - **Company:** NOIC Survival LLC
 - **Source:** https://github.com/oriondevelopment-bit/tv-playa
@@ -58,7 +58,9 @@ Use it on **Nanny** to open parental settings. Change it in that screen; it is s
 
 Open **Pro**, then **Enable demo Pro**. Ads disappear, the assistant turn cap lifts, and Nanny shows live phone/watch alert previews. Toggle it off to return to the free, ad-supported tier. This is a local QA entitlement, not a store purchase.
 
-Idle ambient card: stop using the remote for **30 seconds** on the free tier to see the Sponsored idle creative.
+Corner HUD auto-fades after **6 seconds** of no input on the open home stage (any arrow/click/mouse movement wakes it). Use **Lock HUD** (top-right) to keep clusters visible. Idle ambient card: stop using the remote for **30 seconds** on the free tier to see the Sponsored idle creative.
+
+Esc / Backspace from Discover, Health, Nanny, Assistant, or Pro collapses the HUD overlay back to the open cinema stage.
 
 ---
 
@@ -116,7 +118,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a platform. Read
 
 | Surface | Behavior |
 |---|---|
-| **Home** | Continue Watching hero, Sponsored house ad, genre rails, recommendations |
+| **Home** | Full-bleed cinema stage + corner HUD: nav (top-left), status (top-right), Continue Watching / genres (bottom-left), Assistant + Sponsored card (bottom-right, free tier) |
 | **Discover** | Curated genres and personalized picks |
 | **Continue** | Resume Prime Video, Netflix, Hulu, Apple TV, Angel Studios, and others via the app-launch adapter (mock modal in the browser) |
 | **Health** | Storage/cache advisor, app/network hygiene, Tizen diagnostics, scan-card ad slot |

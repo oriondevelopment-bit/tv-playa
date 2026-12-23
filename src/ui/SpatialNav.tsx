@@ -54,8 +54,11 @@ export function SpatialRoot({
   );
 
   useEffect(() => {
-    const preferred = document.querySelector<HTMLElement>("[data-nav-preferred='true']");
-    const first = preferred ?? document.querySelector<HTMLElement>("[data-focusable]:not([disabled])");
+    const live = (node: HTMLElement | null) => (node && !node.closest("[data-hud-sleep='true']") ? node : null);
+    const preferred = live(document.querySelector<HTMLElement>("[data-nav-preferred='true']"));
+    const first =
+      preferred ??
+      live(document.querySelector<HTMLElement>("[data-focusable]:not([disabled])"));
     if (first?.dataset.navId) {
       focusId(first.dataset.navId);
     }
@@ -91,7 +94,9 @@ export function SpatialRoot({
 
       const trap = document.querySelector<HTMLElement>("[data-nav-trap='true']");
       const root = trap ?? document;
-      const nodes = [...root.querySelectorAll<HTMLElement>("[data-focusable]:not([disabled])")];
+      const nodes = [...root.querySelectorAll<HTMLElement>("[data-focusable]:not([disabled])")].filter(
+        (node) => !node.closest("[data-hud-sleep='true']"),
+      );
       if (nodes.length === 0) return;
 
       const active = (document.activeElement as HTMLElement | null)?.dataset.navId

@@ -56,6 +56,24 @@ try {
   await page.screenshot({ path: path.join(artifactDir, "tv-playa-home.png"), fullPage: true });
   await page.screenshot({ path: path.join(localDir, "home.png"), fullPage: true });
 
+  await page.waitForFunction(
+    () => {
+      const hud = document.querySelector("[data-testid='hud-cluster']");
+      return Boolean(hud?.classList.contains("is-sleeping") && getComputedStyle(hud).opacity === "0");
+    },
+    { timeout: 9_000 },
+  );
+  await page.screenshot({ path: path.join(artifactDir, "tv-playa-hud-sleep.png"), fullPage: true });
+  await page.mouse.move(240, 180);
+  await page.waitForFunction(
+    () => {
+      const hud = document.querySelector("[data-testid='hud-cluster']");
+      return Boolean(hud && !hud.classList.contains("is-sleeping") && getComputedStyle(hud).opacity === "1");
+    },
+    { timeout: 4_000 },
+  );
+  await page.screenshot({ path: path.join(artifactDir, "tv-playa-hud-awake.png"), fullPage: true });
+
   for (const [nav, needle, file] of [
     ["nav-discover", "Genre discovery", "tv-playa-discover.png"],
     ["nav-health", "TV health", "tv-playa-health.png"],
@@ -63,12 +81,18 @@ try {
     ["nav-assistant", "Admin assistant", "tv-playa-assistant.png"],
     ["nav-pro", "Family Pass", "tv-playa-pro.png"],
   ]) {
-    await page.click(`button[data-nav-id='${nav}']`);
-    await page.waitForFunction(
-      (text) => document.body.innerText.toLowerCase().includes(text.toLowerCase()),
-      { timeout: 5_000 },
-      needle,
-    );
+    await page.waitForSelector(`button[data-nav-id='${nav}']`);
+    await page.$eval(`button[data-nav-id='${nav}']`, (el) => (el instanceof HTMLElement ? el.click() : undefined));
+    try {
+      await page.waitForFunction(
+        (text) => document.body.innerText.toLowerCase().includes(text.toLowerCase()),
+        { timeout: 5_000 },
+        needle,
+      );
+    } catch (error) {
+      const dump = await page.evaluate(() => document.body.innerText.slice(0, 1500));
+      throw new Error(`Overlay '${nav}' did not show '${needle}':\n${dump}\n${error}`);
+    }
     await page.screenshot({ path: path.join(artifactDir, file), fullPage: true });
   }
 

@@ -74,6 +74,8 @@ All clients must honor this input map:
 
 Spatial navigation is rectangle-based (nearest neighbor in the requested direction) with optional row scopes and modal focus traps. It is designed for a 10-foot living room: large hit targets, high-contrast focus rings, and no pointer requirement.
 
+The Tizen client UI is a **gamer-style HUD**, not a dashboard: a full-bleed cinema stage in the center, with translucent corner clusters for nav, status, Continue Watching, and the assistant/Sponsored card. The HUD auto-fades after a few seconds of idle on the open stage; deeper modules (Discover, Health, Nanny, Assistant, Pro) open as glass drawers that collapse on Back.
+
 ## Platform adapter
 
 `src/platforms/types.ts` is the contract future brands implement:
